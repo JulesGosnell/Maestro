@@ -21,8 +21,10 @@ package maestro.orchestra
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import maestro.Bounds
 import maestro.Driver
 import maestro.ElementFilter
+import maestro.ScrollEnd
 import maestro.Filters
 import com.github.romankh3.image.comparison.ImageComparison
 import com.github.romankh3.image.comparison.model.ImageComparisonState
@@ -744,6 +746,9 @@ class Orchestra(
 
         var retryCenterCount = 0
         val maxRetryCenterCount = 4 // for when the list is no longer scrollable (last element) but the element is visible
+        // norn#492: the target's bounds at the last not-centred check. Unchanged after a swipe means
+        // nothing moved; ScrollEnd then decides, geometrically, whether that is a real end.
+        var lastNotCentredBounds: Bounds? = null
 
         do {
             try {
@@ -760,6 +765,16 @@ class Orchestra(
                     if (element.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) {
                         return true
                     }
+                    // norn#492: at the end of a list the target cannot reach the centre band, and the
+                    // count-based exit below raced the time bound. End centring when a swipe moved
+                    // nothing AND the target is proven fully visible at its container's end.
+                    if (lastNotCentredBounds == element.bounds &&
+                        ScrollEnd.isTargetFullyVisibleAtEnd(maestro.viewHierarchy().root, element.treeNode, direction)
+                    ) {
+                        logger.info("Centring ended: target fully visible, container did not move and renders nothing past its edge (norn#492; proves visibility, not centring or the logical end of a list) bounds=${element.bounds}")
+                        return true
+                    }
+                    lastNotCentredBounds = element.bounds
                     retryCenterCount++
                 } else if (visibility >= command.visibilityPercentageNormalized) {
                     return true

@@ -1,0 +1,82 @@
+package maestro
+
+import maestro.UiElement.Companion.toUiElementOrNull
+
+/**
+ * norn#492: is [target] at a PROVEN end of its scrollable container, fully inside it?
+ *
+ * `scrollUntilVisible` with `centerElement` could never finish for an element that sits at the end
+ * of a list but outside the "near centre" band: the list cannot move it, and the only way out was a
+ * try COUNT that raced the command's time bound (artha run 46313301785: Sign Out centre 1346 vs a
+ * 1344 band, timed out one check before the fallback).
+ *
+ * An unchanged hierarchy after a swipe proves only that nothing moved (a boundary, or a stalled or
+ * misdirected gesture). The END is proven GEOMETRICALLY instead, independent of the gesture:
+ *  - the target's nearest scrollable ancestor (Android `scrollable=true`) is the viewport;
+ *  - no rendered descendant of that viewport touches or crosses the viewport edge being scrolled
+ *    towards. Android reports descendants CLIPPED to the viewport, so a list with more content
+ *    always has a child touching that edge; at a real end the last child sits strictly inside it;
+ *  - the target itself is strictly inside the viewport on that axis, so it is not clipped. A
+ *    control whose edge coincides with the viewport edge (run 46308340249's quiet-hours switch,
+ *    half under the tab bar but scored 100% visible) is NOT fully visible.
+ *
+ * ⚠️ WHAT THIS PROVES (loki, norn#492): the PHYSICAL end at this instant, i.e. nothing is rendered past
+ * the edge. It does NOT prove the LOGICAL end of a list. A virtualised or paginated list can hold more
+ * rows that are not materialised in the a11y tree, and nothing in the hierarchy distinguishes that
+ * (ACTION_SCROLL_FORWARD would, but uiautomator's dump does not carry actions). The guarantee callers
+ * get is therefore only "the target is fully visible and the container cannot bring it closer now",
+ * never "centred" and never "end of data".
+ *
+ * No scrollable ancestor found (iOS exposes none) ⇒ false: callers keep their existing behaviour.
+ * Content ending exactly flush with the edge ⇒ false (conservative: never claims an end it cannot see).
+ */
+object ScrollEnd {
+
+    fun isTargetFullyVisibleAtEnd(root: TreeNode, target: TreeNode, swipe: SwipeDirection): Boolean {
+        val path = pathTo(root, target) ?: return false
+        val viewportNode = path.dropLast(1).lastOrNull { it.attributes["scrollable"] == "true" } ?: return false
+        val viewport = viewportNode.toUiElementOrNull()?.bounds ?: return false
+        val targetBounds = target.toUiElementOrNull()?.bounds ?: return false
+
+        if (!strictlyInside(targetBounds, viewport, swipe)) return false
+
+        val descendants = viewportNode.children.flatMap { it.aggregate() }
+            .mapNotNull { it.toUiElementOrNull()?.bounds }
+            .filter { it.width > 0 && it.height > 0 }
+        if (descendants.isEmpty()) return false
+
+        return descendants.none { touchesLeadingEdge(it, viewport, swipe) }
+    }
+
+    /** The edge new content would come from: a swipe UP scrolls DOWN, revealing the bottom. */
+    private fun touchesLeadingEdge(b: Bounds, vp: Bounds, swipe: SwipeDirection): Boolean = when (swipe) {
+        SwipeDirection.UP -> b.y + b.height >= vp.y + vp.height
+        SwipeDirection.DOWN -> b.y <= vp.y
+        SwipeDirection.LEFT -> b.x + b.width >= vp.x + vp.width
+        SwipeDirection.RIGHT -> b.x <= vp.x
+    }
+
+    private fun strictlyInside(t: Bounds, vp: Bounds, swipe: SwipeDirection): Boolean = when (swipe) {
+        SwipeDirection.UP, SwipeDirection.DOWN -> t.y > vp.y && t.y + t.height < vp.y + vp.height
+        SwipeDirection.LEFT, SwipeDirection.RIGHT -> t.x > vp.x && t.x + t.width < vp.x + vp.width
+    }
+
+    /**
+     * Root-to-target path. The target may come from a DIFFERENT dump (a near-side lookup returns a
+     * one-node hierarchy), so it matches by identity or by bounds + resource-id + text.
+     */
+    private fun pathTo(node: TreeNode, target: TreeNode): List<TreeNode>? {
+        if (node === target || sameNode(node, target)) return listOf(node)
+        for (child in node.children) {
+            pathTo(child, target)?.let { return listOf(node) + it }
+        }
+        return null
+    }
+
+    private fun sameNode(a: TreeNode, b: TreeNode): Boolean {
+        val bounds = b.attributes["bounds"] ?: return false
+        return a.attributes["bounds"] == bounds &&
+            a.attributes["resource-id"] == b.attributes["resource-id"] &&
+            a.attributes["text"] == b.attributes["text"]
+    }
+}

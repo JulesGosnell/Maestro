@@ -113,7 +113,9 @@ data class ScrollUntilVisibleCommand(
     override val optional: Boolean = false,
 ) : Command {
 
-    val visibilityPercentageNormalized = (visibilityPercentage / 100).toDouble()
+    // norn#492: was `(visibilityPercentage / 100).toDouble()`, Int division, so every value < 100 became
+    // 0.0 and meant "any visibility". 60 now means 0.6.
+    val visibilityPercentageNormalized = visibilityPercentage / 100.0
 
     override val originalDescription: String
         get() {
