@@ -140,6 +140,21 @@ class LocalXCTestInstaller(
                 runCatching {
                     if (isChannelAlive()) return@measured XCTestClient(host, defaultPort)
                 }
+                // norn: a runner that has EXITED will never answer /status. Fail now, naming it,
+                // instead of polling a dead process until the deadline and reporting "not ready
+                // in time" (artha run 46304576393: XCTest died at +65 s, Maestro waited to +360 s).
+                xcTestProcess?.let { process ->
+                    if (!process.isAlive) {
+                        val elapsedMs = System.currentTimeMillis() - startTime
+                        val log = xcRunnerCLIUtils.lastRunnerLog
+                        val tail = runCatching { log?.readText() }.getOrNull()?.let { runnerLogTail(it) } ?: "(runner log unreadable)"
+                        val message = "iOS driver runner (xcodebuild test-without-building) EXITED with code " +
+                            "${runCatching { process.exitValue() }.getOrNull()} after ${elapsedMs} ms, before the driver " +
+                            "answered /status; it will not start. Runner log ${log?.absolutePath}, last lines:\n$tail"
+                        logger.error(message)
+                        throw IOSDriverRunnerExitedException(message)
+                    }
+                }
                 Thread.sleep(500)
             }
 
@@ -148,6 +163,8 @@ class LocalXCTestInstaller(
     }
 
     class IOSDriverTimeoutException(message: String): RuntimeException(message)
+
+    class IOSDriverRunnerExitedException(message: String): RuntimeException(message)
 
     private fun getStartupTimeout(): Long = runCatching {
         System.getenv(MAESTRO_DRIVER_STARTUP_TIMEOUT).toLong()
@@ -272,6 +289,10 @@ class LocalXCTestInstaller(
     )
 
     companion object {
+        /** norn: the last [n] non-blank lines of a runner log, for the error that names a dead runner. */
+        fun runnerLogTail(text: String, n: Int = 6): String =
+            text.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.takeLast(n).joinToString("\n")
+
         const val UI_TEST_RUNNER_APP_BUNDLE_ID = "dev.mobile.maestro-driver-iosUITests.xctrunner"
 
         private const val SERVER_LAUNCH_TIMEOUT_MS = 120000L
