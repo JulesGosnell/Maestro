@@ -1254,6 +1254,30 @@ class Orchestra(
         waitUntilVisible: Boolean,
         config: MaestroConfig?,
     ): Boolean {
+        // norn#491: a target that is not found, or is lost before the tap lands, is judged by
+        // unlessVisible: green ONLY on positive terminal evidence, red otherwise. No replay, no retry.
+        val unless = command.unlessVisible
+        if (unless == null) return tapOnElementOnce(command, retryIfNoChange, waitUntilVisible, config)
+        return try {
+            tapOnElementOnce(command, retryIfNoChange, waitUntilVisible, config)
+        } catch (e: MaestroException) {
+            if (e !is MaestroException.ElementNotFound && e !is MaestroException.ElementLostWhileStabilising) throw e
+            val terminal = isElementFoundForCondition(selector = unless, timeoutMs = optionalLookupTimeoutMs, optional = false)
+            if (!terminal) {
+                logger.warn("Tap target ${command.selector.description()} gone and terminal state ${unless.description()} NOT visible (norn#491): failing")
+                throw e
+            }
+            logger.info("Tap not needed: target ${command.selector.description()} gone, terminal state ${unless.description()} visible (norn#491; the caller's own assertion decides success)")
+            false
+        }
+    }
+
+    private fun tapOnElementOnce(
+        command: TapOnElementCommand,
+        retryIfNoChange: Boolean,
+        waitUntilVisible: Boolean,
+        config: MaestroConfig?,
+    ): Boolean {
         val result = findElement(command.selector, optional = command.optional)
 
 

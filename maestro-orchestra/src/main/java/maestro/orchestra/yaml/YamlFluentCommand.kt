@@ -753,6 +753,11 @@ data class YamlFluentCommand(
         longPress: Boolean = false,
         tapRepeat: TapRepeat? = null
     ): MaestroCommand {
+        // norn#491: read unlessVisible here and strip it, so toElementSelector (which refuses it
+        // everywhere else) sees a plain selector.
+        val unlessVisible = (tapOn as? YamlElementSelector)?.unlessVisible?.let { toElementSelector(it) }
+        @Suppress("NAME_SHADOWING")
+        val tapOn = (tapOn as? YamlElementSelector)?.copy(unlessVisible = null) ?: tapOn
         val retryIfNoChange = (tapOn as? YamlElementSelector)?.retryTapIfNoChange ?: false
         val waitUntilVisible = (tapOn as? YamlElementSelector)?.waitUntilVisible ?: false
         val point = (tapOn as? YamlElementSelector)?.point
@@ -787,10 +792,14 @@ data class YamlFluentCommand(
                         label = label,
                         optional = optional,
                         relativePoint = point, // Parameter for element-relative coordinates
+                        unlessVisible = unlessVisible,
                     )
                 )
             } else {
                 // Pure point-based tap (screen coordinates)
+                if (unlessVisible != null) {
+                    throw SyntaxError("Invalid tapOn: unlessVisible needs an element to tap, not a bare point (norn#491)")
+                }
                 MaestroCommand(
                     TapOnPointV2Command(
                         point = point,
@@ -814,6 +823,7 @@ data class YamlFluentCommand(
                     waitToSettleTimeoutMs = waitToSettleTimeoutMs,
                     label = label,
                     optional = optional,
+                    unlessVisible = unlessVisible,
                 )
             )
         }
@@ -930,6 +940,9 @@ data class YamlFluentCommand(
     }
 
     private fun toElementSelector(selector: YamlElementSelector): ElementSelector {
+        if (selector.unlessVisible != null) {
+            throw SyntaxError("Invalid selector: unlessVisible is only accepted directly on tapOn / longPressOn / doubleTapOn (norn#491)")
+        }
         val size = if (selector.width != null || selector.height != null) {
             ElementSelector.SizeSelector(
                 width = selector.width,
