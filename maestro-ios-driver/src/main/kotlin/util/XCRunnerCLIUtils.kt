@@ -123,9 +123,15 @@ class XCRunnerCLIUtils(private val tempFileHandler: TempFileHandler = TempFileHa
         return runningApps(deviceId)[bundleId]
     }
 
+    /** norn: the runner log the last [runXcTestWithoutBuild] writes, so a runner that dies can be named. */
+    @Volatile
+    var lastRunnerLog: File? = null
+        private set
+
     fun runXcTestWithoutBuild(deviceId: String, xcTestRunFilePath: String, port: Int, snapshotKeyHonorModalViews: Boolean?): Process {
         val date = dateFormatter.format(LocalDateTime.now())
         val outputFile = File(logDirectory, "xctest_runner_$date.log")
+        lastRunnerLog = outputFile
         val logOutputDir = tempFileHandler.createTempDirectory("maestro_xctestrunner_xcodebuild_output").toPath()
         val params = mutableMapOf("TEST_RUNNER_PORT" to port.toString())
         params += xcuitest.IOSDriverTimeouts.runnerEnvironment("TEST_RUNNER_")
