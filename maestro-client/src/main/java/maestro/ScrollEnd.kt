@@ -79,4 +79,48 @@ object ScrollEnd {
             a.attributes["resource-id"] == b.attributes["resource-id"] &&
             a.attributes["text"] == b.attributes["text"]
     }
+
+    // ── norn#493: progress-bounded search ───────────────────────────────────────────────────────────
+
+    /** The container a search swipes: the largest-area scrollable node (Android), or null (iOS exposes none). */
+    fun scrollContainer(root: TreeNode): TreeNode? =
+        root.aggregate().filter { it.attributes["scrollable"] == "true" }
+            .mapNotNull { n -> n.toUiElementOrNull()?.bounds?.let { n to it.width.toLong() * it.height } }
+            .maxByOrNull { it.second }?.first
+
+    /**
+     * What a swipe must change to count as progress: every rendered descendant's bounds, id and text
+     * under the container, or under the whole root when there is no container.
+     */
+    fun signature(root: TreeNode): List<String> {
+        val scope = scrollContainer(root) ?: root
+        return scope.aggregate().drop(1).mapNotNull { n ->
+            val b = n.attributes["bounds"] ?: return@mapNotNull null
+            "$b|${n.attributes["resource-id"] ?: ""}|${n.attributes["text"] ?: ""}|${n.attributes["accessibilityText"] ?: ""}"
+        }
+    }
+
+    /** First and last visible labels in the container (or root), for before/after evidence. */
+    fun edgeLabels(root: TreeNode): Pair<String?, String?> {
+        val scope = scrollContainer(root) ?: root
+        val labels = scope.aggregate().mapNotNull { n ->
+            (n.attributes["text"]?.takeIf { it.isNotBlank() } ?: n.attributes["accessibilityText"]?.takeIf { it.isNotBlank() })
+        }
+        return labels.firstOrNull() to labels.lastOrNull()
+    }
+
+    /**
+     * Is the container at its PHYSICAL end in the swipe direction: nothing rendered touches the edge
+     * new content would come from? null when there is no container (iOS): an end cannot be told apart
+     * from a stall there.
+     */
+    fun containerAtEnd(root: TreeNode, swipe: SwipeDirection): Boolean? {
+        val c = scrollContainer(root) ?: return null
+        val vp = c.toUiElementOrNull()?.bounds ?: return null
+        val descendants = c.children.flatMap { it.aggregate() }
+            .mapNotNull { it.toUiElementOrNull()?.bounds }
+            .filter { it.width > 0 && it.height > 0 }
+        if (descendants.isEmpty()) return false
+        return descendants.none { touchesLeadingEdge(it, vp, swipe) }
+    }
 }
