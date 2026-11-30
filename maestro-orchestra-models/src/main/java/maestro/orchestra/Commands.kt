@@ -111,6 +111,8 @@ data class ScrollUntilVisibleCommand(
     val originalSpeedValue: String? = scrollDuration,
     override val label: String? = null,
     override val optional: Boolean = false,
+    /** norn#493: no time bound; swipe while the container changes, fail on the first swipe that moves nothing. */
+    val progressBounded: Boolean = false,
 ) : Command {
 
     // norn#492: was `(visibilityPercentage / 100).toDouble()`, Int division, so every value < 100 became
@@ -123,7 +125,7 @@ data class ScrollUntilVisibleCommand(
             val additionalDescription = mutableListOf<String>()
             additionalDescription.add("with speed $originalSpeedValue")
             additionalDescription.add("visibility percentage $visibilityPercentage%")
-            additionalDescription.add("timeout $timeout ms")
+            if (progressBounded) additionalDescription.add("progress-bounded (no timeout)") else additionalDescription.add("timeout $timeout ms")
             waitToSettleTimeoutMs?.let {
                 additionalDescription.add("wait to settle $it ms")
             }

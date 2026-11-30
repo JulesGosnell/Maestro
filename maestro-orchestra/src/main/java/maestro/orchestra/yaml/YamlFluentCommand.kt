@@ -1000,18 +1000,22 @@ data class YamlFluentCommand(
     private fun scrollUntilVisibleCommand(yaml: YamlScrollUntilVisible): MaestroCommand {
         val visibility =
             if (yaml.visibilityPercentage < 0) 0 else if (yaml.visibilityPercentage > 100) 100 else yaml.visibilityPercentage
+        if (yaml.progressBounded && yaml.timeout != null) {
+            throw SyntaxError("Invalid scrollUntilVisible: progressBounded has no timeout, it fails on the first swipe that moves nothing; remove `timeout` (norn#493)")
+        }
         return MaestroCommand(
             ScrollUntilVisibleCommand(
                 selector = toElementSelector(yaml.element),
                 direction = yaml.direction,
-                timeout = yaml.timeout,
+                timeout = yaml.timeout ?: ScrollUntilVisibleCommand.DEFAULT_TIMEOUT_IN_MILLIS,
                 scrollDuration = yaml.speed,
                 visibilityPercentage = visibility,
                 centerElement = yaml.centerElement,
                 label = yaml.label,
                 optional = yaml.optional,
                 originalSpeedValue = yaml.speed,
-                waitToSettleTimeoutMs = yaml.waitToSettleTimeoutMs
+                waitToSettleTimeoutMs = yaml.waitToSettleTimeoutMs,
+                progressBounded = yaml.progressBounded,
             )
         )
     }
