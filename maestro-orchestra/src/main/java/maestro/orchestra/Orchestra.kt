@@ -740,6 +740,7 @@ class Orchestra(
     }
 
     private fun scrollUntilVisible(command: ScrollUntilVisibleCommand): Boolean {
+        if (command.progressBounded) return scrollUntilVisibleProgressBounded(command)
         val endTime = System.currentTimeMillis() + command.timeout.toLong()
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
@@ -824,6 +825,68 @@ class Orchestra(
             maestro.viewHierarchy().root,
             debugMessage = debugMessage
         )
+    }
+
+    /**
+     * norn#493: `scrollUntilVisible` with `progressBounded: true`. No count and no total clock: each
+     * swipe must CHANGE the scroll container (bounds, ids and text of what it renders), or the command
+     * fails at once. A changed container is progress and is logged with its first and last visible
+     * labels before and after. An unchanged one is classified:
+     *  - Android, nothing rendered past the edge being scrolled towards ⇒ the physical end, target absent;
+     *  - Android, content still runs past that edge ⇒ the gesture or the driver stalled;
+     *  - no scrollable container (iOS) ⇒ "no movement": an end and a stall cannot be told apart.
+     * A found target keeps the existing visibility and centring rules; at a list end, centring ends as
+     * in norn#492 (fully visible and nothing moved).
+     */
+    private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
+        val direction = command.direction.toSwipeDirection()
+        val deviceInfo = maestro.deviceInfo()
+        var swipes = 0
+
+        while (true) {
+            val found = try {
+                findElement(command.selector, command.optional, 500).element
+            } catch (ignored: MaestroException.ElementNotFound) {
+                null
+            }
+            if (found != null) {
+                val visibility = found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
+                if (command.centerElement && visibility > 0.1) {
+                    if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
+                } else if (visibility >= command.visibilityPercentageNormalized) {
+                    return true
+                }
+            }
+
+            val before = maestro.viewHierarchy().root
+            val beforeSig = ScrollEnd.signature(before)
+            maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
+            swipes++
+            val after = maestro.viewHierarchy().root
+            val (bFirst, bLast) = ScrollEnd.edgeLabels(before)
+            val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
+
+            if (ScrollEnd.signature(after) != beforeSig) {
+                logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast]")
+                continue
+            }
+
+            // Nothing moved. A found, fully visible target at a proven end ends centring (norn#492).
+            if (found != null && command.centerElement &&
+                ScrollEnd.isTargetFullyVisibleAtEnd(after, found.treeNode, direction)
+            ) {
+                logger.info("Centring ended at the list end (norn#492/norn#493): target fully visible, nothing moved, bounds=${found.bounds}")
+                return true
+            }
+            val target = command.selector.description()
+            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]"
+            val message = when (ScrollEnd.containerAtEnd(after, direction)) {
+                true -> "Reached the end of the scroll container; $target not present ($evidence) (norn#493)"
+                false -> "Swipe moved nothing but the container is not at its end: stalled gesture or driver; $target not found ($evidence) (norn#493)"
+                null -> "No movement: the swipe changed nothing and no scroll container is exposed to tell a list end from a stall; $target not found ($evidence) (norn#493)"
+            }
+            throw MaestroException.ElementNotFound(message = message, after, debugMessage = message)
+        }
     }
 
     private fun hideKeyboardCommand(): Boolean {

@@ -1,0 +1,160 @@
+package maestro.orchestra
+
+import com.google.common.truth.Truth.assertThat
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import maestro.DeviceInfo
+import maestro.Driver
+import maestro.Maestro
+import maestro.MaestroException
+import maestro.Point
+import maestro.ScrollDirection
+import maestro.SwipeDirection
+import maestro.TreeNode
+import maestro.ViewHierarchy
+import maestro.device.Platform
+import maestro.js.RhinoJsEngine
+import maestro.orchestra.yaml.YamlCommandReader
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.nio.file.Files
+
+/**
+ * norn#493: `scrollUntilVisible { progressBounded: true }`. No count, no clock: a swipe that changes
+ * the container is progress; the first swipe that changes nothing fails, classified as a list end, a
+ * stalled gesture/driver, or (no container) "no movement".
+ */
+class ProgressBoundedScrollTest {
+
+    /** Each swipe advances to the next screen; the last screen repeats (the list stops moving). */
+    private class Pages(val mock: Driver, val platform: Platform, val screens: List<TreeNode>) : Driver by mock {
+        var page = 0
+        var swipes = 0
+        override fun deviceInfo() = DeviceInfo(platform, 1080, 1920, 1080, 1920)
+        override fun capabilities() = emptyList<maestro.Capability>()
+        override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode = screens[page]
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        override fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
+        override fun swipe(start: Point, end: Point, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
+        override fun swipe(swipeDirection: SwipeDirection, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
+    }
+
+    /** A screen: a scrollable list [0,200][1080,1700] of rows, each 300 high, starting at [top]. */
+    private fun list(top: Int, vararg ids: String, scrollable: Boolean = true) = TreeNode(
+        attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+        children = listOf(
+            TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,200][1080,1700]").apply { if (scrollable) put("scrollable", "true") },
+                children = ids.mapIndexed { i, id ->
+                    val y0 = (top + i * 300).coerceAtLeast(200)
+                    val y1 = (top + i * 300 + 280).coerceAtMost(1700)
+                    TreeNode(attributes = mutableMapOf("resource-id" to id, "text" to id, "bounds" to "[0,$y0][1080,$y1]"))
+                }.filter { n -> n.attributes["bounds"]!!.let { b -> val ys = Regex("\\d+").findAll(b).map { it.value.toInt() }.toList(); ys[3] > ys[1] } },
+            ),
+        ),
+    )
+
+    private fun run(driver: Pages, command: Command): Pair<Boolean, Throwable?> {
+        var failure: Throwable? = null
+        val orchestra = Orchestra(
+            Maestro(driver),
+            lookupTimeoutMs = 300L,
+            optionalLookupTimeoutMs = 300L,
+            jsEngineFactory = { RhinoJsEngine(platform = "android") },
+            onCommandFailed = { _, _, e -> failure = e; Orchestra.ErrorResolution.FAIL },
+        )
+        return runBlocking { orchestra.runFlow(listOf(MaestroCommand(command))) } to failure
+    }
+
+    private fun search(id: String, centre: Boolean = false) = ScrollUntilVisibleCommand(
+        selector = ElementSelector(idRegex = id),
+        direction = ScrollDirection.DOWN,
+        visibilityPercentage = 100,
+        centerElement = centre,
+        progressBounded = true,
+    )
+
+    @Test
+    fun `progress until the target appears - passes`() {
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            list(220, "a", "b", "c", "d", "e", "f"),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target"),
+        ))
+        val (ok, _) = run(driver, search("target"))
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `progress to the list end without the target - fails as end of list`() {
+        // page 2: last row ends at 1500, strictly inside the 1700 viewport edge
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            list(220, "a", "b", "c", "d", "e", "f"),
+            list(-380, "a", "b", "c", "d", "e", "f"),
+        ))
+        val (ok, e) = run(driver, search("absent"))
+        assertThat(ok).isFalse()
+        assertThat(e).isInstanceOf(MaestroException.ElementNotFound::class.java)
+        assertThat(e!!.message).contains("Reached the end")
+        assertThat(driver.swipes).isEqualTo(2)
+    }
+
+    @Test
+    fun `a swipe that moves nothing mid-list - fails as a stalled gesture or driver`() {
+        // rows run past the bottom edge, but the swipe changed nothing
+        val stuck = list(220, "a", "b", "c", "d", "e", "f", "g")
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(stuck))
+        val (ok, e) = run(driver, search("absent"))
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("stalled gesture or driver")
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `no scrollable container (iOS) - fails as no movement`() {
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(list(220, "a", "b", "c", "d", "e", "f", "g", scrollable = false)))
+        val (ok, e) = run(driver, search("absent"))
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("No movement")
+    }
+
+    @Test
+    fun `target already visible - passes without a swipe`() {
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(list(220, "a", "target")))
+        val (ok, _) = run(driver, search("target"))
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(0)
+    }
+
+    // ── YAML ────────────────────────────────────────────────────────────────
+
+    private fun read(yaml: String): List<MaestroCommand> {
+        val f = Files.createTempFile("flow", ".yaml")
+        Files.writeString(f, "appId: com.example\n---\n$yaml\n")
+        return YamlCommandReader.readCommands(f)
+    }
+
+    @Test
+    fun `yaml - progressBounded parses and has no timeout in its description`() {
+        val cmd = read("- scrollUntilVisible:\n    element:\n      id: x\n    progressBounded: true")
+            .mapNotNull { it.scrollUntilVisible }.single()
+        assertThat(cmd.progressBounded).isTrue()
+        assertThat(cmd.description()).contains("progress-bounded")
+    }
+
+    @Test
+    fun `yaml - progressBounded with an explicit timeout is refused`() {
+        val e = assertThrows<Exception> {
+            read("- scrollUntilVisible:\n    element:\n      id: x\n    progressBounded: true\n    timeout: 30000")
+        }
+        assertThat(generateSequence<Throwable>(e) { it.cause }.any { it.message?.contains("progressBounded") == true }).isTrue()
+    }
+
+    @Test
+    fun `yaml - without progressBounded the default timeout is unchanged`() {
+        val cmd = read("- scrollUntilVisible:\n    element:\n      id: x")
+            .mapNotNull { it.scrollUntilVisible }.single()
+        assertThat(cmd.progressBounded).isFalse()
+        assertThat(cmd.timeout).isEqualTo(ScrollUntilVisibleCommand.DEFAULT_TIMEOUT_IN_MILLIS)
+    }
+}
