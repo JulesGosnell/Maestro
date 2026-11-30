@@ -113,7 +113,9 @@ data class ScrollUntilVisibleCommand(
     override val optional: Boolean = false,
 ) : Command {
 
-    val visibilityPercentageNormalized = (visibilityPercentage / 100).toDouble()
+    // norn#492: was `(visibilityPercentage / 100).toDouble()`, Int division, so every value < 100 became
+    // 0.0 and meant "any visibility". 60 now means 0.6.
+    val visibilityPercentageNormalized = visibilityPercentage / 100.0
 
     override val originalDescription: String
         get() {
@@ -308,19 +310,24 @@ data class TapOnElementCommand(
     val relativePoint: String? = null, // New parameter for element-relative coordinates
     override val label: String? = null,
     override val optional: Boolean = false,
+    // norn#491: if the target is not found, or is lost before the tap lands, the step passes ONLY if
+    // this terminal state is positively visible; otherwise it fails as before.
+    val unlessVisible: ElementSelector? = null,
 ) : Command {
 
     override val originalDescription: String
         get() {
             val optional = if (optional || selector.optional) "(Optional) " else ""
             val pointInfo = relativePoint?.let { " at $it" } ?: ""
-            return "${tapOnDescription(longPress, repeat)} on $optional${selector.description()}$pointInfo"
+            val unless = unlessVisible?.let { " unless ${it.description()} is visible" } ?: ""
+            return "${tapOnDescription(longPress, repeat)} on $optional${selector.description()}$pointInfo$unless"
         }
 
     override fun evaluateScripts(jsEngine: JsEngine): TapOnElementCommand {
         return copy(
             selector = selector.evaluateScripts(jsEngine),
-            label = label?.evaluateScripts(jsEngine)
+            label = label?.evaluateScripts(jsEngine),
+            unlessVisible = unlessVisible?.evaluateScripts(jsEngine),
         )
     }
 

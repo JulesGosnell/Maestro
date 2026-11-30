@@ -52,4 +52,6 @@ data class YamlElementSelector(
     val childOf: YamlElementSelectorUnion? = null,
     val label: String? = null,
     val css: String? = null,
+    // norn#491: tapOn only. A positive terminal state that lets a vanished target count as "not needed".
+    val unlessVisible: YamlElementSelectorUnion? = null,
 ) : YamlElementSelectorUnion
