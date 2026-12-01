@@ -3,6 +3,7 @@
 # Speaks the helper's line protocol for a 390x844 screen, appends every command it gets to
 # <record-file>, and exits on stdin EOF like the real one. <mode>:
 #   ok       answers every gesture "ok 100.0 0.2"
+#   lateack  answers "ok 115.6 441.4" (acknowledged late, norn#502)
 #   refuse   answers "refused <why>"
 #   fail     answers "err <why>"
 #   silent   never answers
@@ -19,6 +20,7 @@ while IFS= read -r line; do
   echo "$line" >> "$record"
   case $mode in
     ok) echo "ok 100.0 0.2" ;;
+    lateack) echo "ok 115.6 441.4" ;;
     refuse) echo "refused tap outside the screen" ;;
     fail) echo "err 1 of 2 messages unacknowledged, 0 failed" ;;
     silent) : ;;

@@ -50,6 +50,18 @@ class HostTouchTest {
     }
 
     @Test
+    fun `a late ack fails the gesture with the cause and is not re-sent (norn#502)`() {
+        var stock = 0
+        val e = org.junit.jupiter.api.assertThrows<LateTouch> {
+            hostTouch("lateack").tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        }
+        assertThat(e.message).contains("441.4")
+        assertThat(e.message).contains("norn#502")
+        assertThat(stock).isEqualTo(0)
+        assertThat(sent()).containsExactly("tap 0.500000 0.500000 100")
+    }
+
+    @Test
     fun `a long press holds for its own duration`() {
         hostTouch("ok").tap(39, 84, 3000) { error("not XCTest") }
         assertThat(sent()).containsExactly("tap 0.100000 0.099526 3000")

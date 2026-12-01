@@ -102,6 +102,13 @@ class HostTouch(
             when (val reply = h.request(line, gestureMs + REPLY_SLACK_MS)) {
                 is HostTouchHelper.Reply.Ok -> {
                     logger.info("[HostTouch] $what path=host down->up=${reply.downUpMs}ms ack=${reply.ackMs}ms took=${took()}ms")
+                    // norn#502: a late ack means the simulator processed the events late, so the hold
+                    // it saw is unknown (a 100 ms tap has landed as a long press). Fail THIS command
+                    // with the cause; never re-sent, since it landed in some form.
+                    if (reply.ackMs > LATE_ACK_MS) throw LateTouch(
+                        "touch delivered late: $what acknowledged after ${reply.ackMs} ms (bound $LATE_ACK_MS ms, normally under 5 ms). " +
+                            "The simulator may have seen a long press or a stretched gesture; not re-sent (norn#502)"
+                    )
                     return
                 }
                 is HostTouchHelper.Reply.Refused -> return@run "helper refused: ${reply.reason}"
@@ -181,6 +188,9 @@ class HostTouch(
 
         /** Beyond the gesture's own length, how long an answer may take before it counts as lost. */
         private const val REPLY_SLACK_MS = 10_000L
+
+        /** norn#502: an ack later than this fails the gesture's command. Normal is under 5 ms; failures seen at 441 and 480 ms. */
+        const val LATE_ACK_MS = 250.0
 
         private fun f(v: Double) = "%.6f".format(java.util.Locale.ROOT, v)
 
@@ -264,3 +274,6 @@ class HostTouch(
         }
     }
 }
+
+/** norn#502: the gesture was sent and acknowledged too late to know what the app saw. */
+class LateTouch(message: String) : RuntimeException(message)
