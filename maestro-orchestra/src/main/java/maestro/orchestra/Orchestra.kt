@@ -838,6 +838,8 @@ class Orchestra(
      * A found target keeps the existing visibility and centring rules; at a list end, centring ends as
      * in norn#492 (fully visible and nothing moved).
      */
+    private val PROGRESS_CHANGE_BOUND_MS = 2000
+
     private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
@@ -862,7 +864,16 @@ class Orchestra(
             val beforeSig = ScrollEnd.signature(before)
             maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
             swipes++
-            val after = maestro.viewHierarchy().root
+            // The read straight after the gesture can precede the movement (the settle check sees two
+            // equal stale reads). Progress is a CONDITION: wait for the screen to change, bounded by the
+            // settle bound; an unchanged screen at that bound is "nothing moved" (norn#499).
+            val changeBoundMs = (command.waitToSettleTimeoutMs ?: PROGRESS_CHANGE_BOUND_MS).toLong()
+            val changeDeadline = System.currentTimeMillis() + changeBoundMs
+            var after = maestro.viewHierarchy().root
+            while (ScrollEnd.signature(after) == beforeSig && System.currentTimeMillis() < changeDeadline) {
+                Thread.sleep(100)
+                after = maestro.viewHierarchy().root
+            }
             val (bFirst, bLast) = ScrollEnd.edgeLabels(before)
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
 

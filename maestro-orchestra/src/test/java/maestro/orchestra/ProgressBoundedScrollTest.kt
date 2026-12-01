@@ -27,16 +27,22 @@ import java.nio.file.Files
 class ProgressBoundedScrollTest {
 
     /** Each swipe advances to the next screen; the last screen repeats (the list stops moving). */
-    private class Pages(val mock: Driver, val platform: Platform, val screens: List<TreeNode>) : Driver by mock {
+    /** [lag]: reads after a swipe that still return the OLD screen (the movement lands late). */
+    private class Pages(val mock: Driver, val platform: Platform, val screens: List<TreeNode>, val lag: Int = 0) : Driver by mock {
         var page = 0
         var swipes = 0
+        private var pending = 0
         override fun deviceInfo() = DeviceInfo(platform, 1080, 1920, 1080, 1920)
         override fun capabilities() = emptyList<maestro.Capability>()
-        override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode = screens[page]
+        override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode {
+            if (pending > 0) { pending--; if (pending == 0) page = minOf(page + 1, screens.lastIndex); return screens[if (pending == 0) page else page] }
+            return screens[page]
+        }
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
-        override fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
-        override fun swipe(start: Point, end: Point, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
-        override fun swipe(swipeDirection: SwipeDirection, durationMs: Long) { swipes++; page = minOf(page + 1, screens.lastIndex) }
+        private fun advance() { swipes++; if (lag == 0) page = minOf(page + 1, screens.lastIndex) else pending = lag + 1 }
+        override fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long) = advance()
+        override fun swipe(start: Point, end: Point, durationMs: Long) = advance()
+        override fun swipe(swipeDirection: SwipeDirection, durationMs: Long) = advance()
     }
 
     /** A screen: a scrollable list [0,200][1080,1700] of rows, each 300 high, starting at [top]. */
@@ -116,6 +122,46 @@ class ProgressBoundedScrollTest {
         val (ok, e) = run(driver, search("absent"))
         assertThat(ok).isFalse()
         assertThat(e!!.message).contains("No movement")
+    }
+
+    /** A modal: the big page list behind it never moves; the modal's smaller list scrolls (norn#499). */
+    private fun modal(top: Int, vararg ids: String) = TreeNode(
+        attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+        children = listOf(
+            TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,100][1080,1900]", "scrollable" to "true"),
+                children = (0 until 6).map { i -> TreeNode(attributes = mutableMapOf("text" to "page$i", "bounds" to "[0,${100 + i * 300}][1080,${380 + i * 300}]")) },
+            ),
+            TreeNode(
+                attributes = mutableMapOf("bounds" to "[100,600][980,1400]", "scrollable" to "true"),
+                children = ids.mapIndexed { i, id -> top + i * 200 to id }
+                    .filter { (y, _) -> y + 180 > 600 && y < 1400 }
+                    .map { (y, id) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "text" to id, "bounds" to "[100,${maxOf(y, 600)}][980,${minOf(y + 180, 1400)}]")) },
+            ),
+        ),
+    )
+
+    @Test
+    fun `a modal list scrolls while the larger page behind it does not - progress, passes`() {
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            modal(620, "a", "b", "c", "d", "e", "target"),
+            modal(-180, "a", "b", "c", "d", "e", "target"),
+        ))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+    }
+
+    @Test
+    fun `the movement lands after the first read - waited for as a condition, passes`() {
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            list(220, "a", "b", "c", "d", "e", "f", scrollable = false),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target", scrollable = false),
+        ), lag = 2)
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
     }
 
     @Test

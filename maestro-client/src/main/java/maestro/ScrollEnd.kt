@@ -89,12 +89,12 @@ object ScrollEnd {
             .maxByOrNull { it.second }?.first
 
     /**
-     * What a swipe must change to count as progress: every rendered descendant's bounds, id and text
-     * under the container, or under the whole root when there is no container.
+     * What a swipe must change to count as progress: every rendered node's bounds, id and text on the
+     * WHOLE screen. Not the largest scrollable: under a modal that is the page BEHIND it, which never
+     * moves while the modal's own list scrolls (norn#499, 0.150 proof: mar-refusal-reason).
      */
     fun signature(root: TreeNode): List<String> {
-        val scope = scrollContainer(root) ?: root
-        return scope.aggregate().drop(1).mapNotNull { n ->
+        return root.aggregate().drop(1).mapNotNull { n ->
             val b = n.attributes["bounds"] ?: return@mapNotNull null
             "$b|${n.attributes["resource-id"] ?: ""}|${n.attributes["text"] ?: ""}|${n.attributes["accessibilityText"] ?: ""}"
         }
