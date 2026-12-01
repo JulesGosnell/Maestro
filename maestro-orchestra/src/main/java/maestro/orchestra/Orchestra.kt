@@ -889,8 +889,21 @@ class Orchestra(
                 logger.info("Centring ended at the list end (norn#492/norn#493): target fully visible, nothing moved, bounds=${found.bounds}")
                 return true
             }
+            // norn#500: a found target already meeting the visibility threshold, on a screen a swipe can
+            // no longer change, cannot be brought closer to the centre. That is exactly the guarantee of
+            // the non-centring path, so it passes. (Before: reported "not found" with the target on
+            // screen whenever the geometric end proof failed: iOS exposes no container, and Android
+            // content flush with the edge.)
+            if (found != null && command.centerElement) {
+                val visibility = found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
+                if (visibility >= command.visibilityPercentageNormalized) {
+                    logger.info("Centring ended (norn#500): nothing moved, target ${"%.0f".format(visibility * 100)}% visible, not centred, bounds=${found.bounds}")
+                    return true
+                }
+            }
             val target = command.selector.description()
-            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]"
+            val seen = if (found != null) " (found but ${"%.0f".format(found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid) * 100)}% visible, below the threshold)" else ""
+            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen"
             val message = when (ScrollEnd.containerAtEnd(after, direction)) {
                 true -> "Reached the end of the scroll container; $target not present ($evidence) (norn#493)"
                 false -> "Swipe moved nothing but the container is not at its end: stalled gesture or driver; $target not found ($evidence) (norn#493)"

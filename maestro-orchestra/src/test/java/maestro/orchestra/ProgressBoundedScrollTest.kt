@@ -165,6 +165,17 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
+    fun `centring - target visible but not centrable and nothing moves (iOS, no container) - passes (norn#500)`() {
+        // the target sits low on screen; the swipe moves nothing, so it can never reach the centre
+        val screen = list(220, "a", "b", "c", "d", "target", scrollable = false)
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(screen))
+        val (ok, e) = run(driver, search("target", centre = true))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    @Test
     fun `target already visible - passes without a swipe`() {
         val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(list(220, "a", "target")))
         val (ok, _) = run(driver, search("target"))
