@@ -55,7 +55,8 @@ class HostTouchTest {
         val e = org.junit.jupiter.api.assertThrows<LateTouch> {
             hostTouch("lateack").tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
         }
-        assertThat(e.message).contains("441.4")
+        assertThat(e.message).contains("ack=441.4ms")
+        assertThat(e.message).contains("down->up=115.6ms")
         assertThat(e.message).contains("norn#502")
         assertThat(stock).isEqualTo(0)
         assertThat(sent()).containsExactly("tap 0.500000 0.500000 100")

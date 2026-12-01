@@ -106,8 +106,10 @@ class HostTouch(
                     // it saw is unknown (a 100 ms tap has landed as a long press). Fail THIS command
                     // with the cause; never re-sent, since it landed in some form.
                     if (reply.ackMs > LATE_ACK_MS) throw LateTouch(
-                        "touch delivered late: $what acknowledged after ${reply.ackMs} ms (bound $LATE_ACK_MS ms, normally under 5 ms). " +
-                            "The simulator may have seen a long press or a stretched gesture; not re-sent (norn#502)"
+                        "touch acknowledged late: $what host down->up=${reply.downUpMs}ms ack=${reply.ackMs}ms took=${took()}ms " +
+                            "exceeds the ack-latency bound of $LATE_ACK_MS ms (normally under 5 ms). This bounds HOST ACK LATENCY, " +
+                            "not the hold the app measured: the app may have seen a longer press or gesture and may already have acted. " +
+                            "Not re-sent (norn#502)"
                     )
                     return
                 }
@@ -189,7 +191,7 @@ class HostTouch(
         /** Beyond the gesture's own length, how long an answer may take before it counts as lost. */
         private const val REPLY_SLACK_MS = 10_000L
 
-        /** norn#502: an ack later than this fails the gesture's command. Normal is under 5 ms; failures seen at 441 and 480 ms. */
+        /** norn#502: the ACK-LATENCY bound (host send of the up → simulator acknowledging every message). An ack later than this fails the gesture's command. It is not a measure of the hold the app saw. Normal is under 5 ms; failures seen at 441 and 480 ms. */
         const val LATE_ACK_MS = 250.0
 
         private fun f(v: Double) = "%.6f".format(java.util.Locale.ROOT, v)
