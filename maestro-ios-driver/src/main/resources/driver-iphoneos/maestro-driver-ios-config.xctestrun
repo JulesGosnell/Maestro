@@ -65,7 +65,7 @@
 		<key>IsXCTRunnerHostedTestBundle</key>
 		<true/>
 		<key>PreferredScreenCaptureFormat</key>
-		<string>screenRecording</string>
+		<string>screenshots</string>
 		<key>ProductModuleName</key>
 		<string>maestro_driver_iosUITests</string>
 		<key>RunOrder</key>
@@ -76,7 +76,7 @@
 			<string>ViewHierarchyHandlerTests/testViewHierarchyHandlerReturnsNonEmptyHierarchy()</string>
 		</array>
 		<key>SystemAttachmentLifetime</key>
-		<string>deleteOnSuccess</string>
+		<string>keepNever</string>
 		<key>TestBundlePath</key>
 		<string>__TESTHOST__/PlugIns/maestro-driver-iosUITests.xctest</string>
 		<key>TestHostBundleIdentifier</key>
@@ -114,7 +114,7 @@
 		<key>UITargetAppPerformanceAntipatternCheckerEnabled</key>
 		<true/>
 		<key>UserAttachmentLifetime</key>
-		<string>deleteOnSuccess</string>
+		<string>keepNever</string>
 	</dict>
 </dict>
 </plist>

@@ -146,7 +146,10 @@ class XCRunnerCLIUtils(private val tempFileHandler: TempFileHandler = TempFileHa
                 "-destination",
                 "id=$deviceId",
                 "-derivedDataPath",
-                logOutputDir.absolutePathString()
+                logOutputDir.absolutePathString(),
+                // norn: no end-of-session diagnostics collection into the xcresult (smithr sampler, 2026-12-02)
+                "-collect-test-diagnostics",
+                "never",
             ),
             waitForCompletion = false,
             outputFile = outputFile,
