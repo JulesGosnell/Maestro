@@ -29,7 +29,11 @@ class TapWhenReadyTest {
         override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 390, 844, 390, 844)
         override fun capabilities() = emptyList<maestro.Capability>()
         override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode = screen(++reads, taps.size + longPresses.size)
-        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        var settledAtRead = 0
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? {
+            settledAtRead = reads
+            return null
+        }
         override fun tap(point: Point) { taps += point; readsAtTap = reads }
         override fun longPress(point: Point) { longPresses += point }
     }
@@ -70,7 +74,17 @@ class TapWhenReadyTest {
         val phone = phone { reads, _ -> screen(node("quiz", y = minOf(reads, 4) * 100)) }
         assertThat(run(phone, tap())).isNull()
         assertThat(phone.taps).containsExactly(Point(50, 425))
-        assertThat(phone.readsAtTap).isEqualTo(5)
+        assertThat(phone.readsAtTap).isEqualTo(6)
+    }
+
+    @Test
+    fun `a sheet that still slides in drops touches - the tap waits for the screen to settle, then reads again`() {
+        lateinit var sheet: Phone
+        // the button reports its final position from the first read; only a tap after a settle is taken
+        sheet = phone { _, taps -> if (taps == 1 && sheet.settledAtRead > 0) screen(node("review")) else screen(node("quiz")) }
+        assertThat(run(sheet, tap(then = review))).isNull()
+        assertThat(sheet.taps).hasSize(1)
+        assertThat(sheet.readsAtTap).isEqualTo(sheet.settledAtRead + 1)
     }
 
     @Test
@@ -126,7 +140,7 @@ class TapWhenReadyTest {
     fun `first seen as the time runs out - one more read decides it`() {
         val (outcome, reads) = lookAt(foundFromRead = 3, readMs = 100, timeoutMs = 300)
         assertThat(outcome).isInstanceOf(ReadyWait.Ready::class.java)
-        assertThat(reads).isEqualTo(4)
+        assertThat(reads).isEqualTo(5)
         assertThat(lookAt(foundFromRead = 4, readMs = 100, timeoutMs = 300).first).isInstanceOf(ReadyWait.NotReady::class.java)
     }
 

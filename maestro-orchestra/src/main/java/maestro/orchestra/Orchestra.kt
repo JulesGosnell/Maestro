@@ -30,6 +30,7 @@ import com.github.romankh3.image.comparison.ImageComparison
 import com.github.romankh3.image.comparison.model.ImageComparisonState
 import io.grpc.Status
 import maestro.*
+import maestro.device.Platform
 import maestro.Filters.asFilter
 import maestro.FindElementResult
 import maestro.Maestro
@@ -370,7 +371,7 @@ class Orchestra(
                 )
             }
 
-            is TapWhenReadyCommand -> tapWhenReady(command)
+            is TapWhenReadyCommand -> tapWhenReady(command, config?.appId)
             is TapOnPointCommand -> tapOnPoint(command, command.retryIfNoChange ?: false)
             is TapOnPointV2Command -> tapOnPointV2Command(command)
             is BackPressCommand -> backPressCommand()
@@ -1367,7 +1368,7 @@ class Orchestra(
      * its position is followed directly by the touch. That narrows the gap in which the screen can move
      * under the tap; it does not close it.
      */
-    private fun tapWhenReady(command: TapWhenReadyCommand): Boolean {
+    private fun tapWhenReady(command: TapWhenReadyCommand, appId: String?): Boolean {
         val timeoutMs = command.timeoutMs()
         val name = command.selector.description()
         val then = command.then
@@ -1378,20 +1379,29 @@ class Orchestra(
             debugMessage = "tapWhenReady failed. Check the UI hierarchy in debug artifacts for the state of the screen.",
         )
 
+        var settleMs = 0L
+        var moving = false
         val ready = when (val outcome = ReadyWait().await(
             timeoutMs = timeoutMs,
             needsEnabled = command.selector.enabled != false,
             onFirstSeen = { if (then != null && holdsNow(then)) fail("The result was already there before the tap, so it proves nothing: ${then.description()}. Nothing was tapped") },
+            settle = {
+                settleMs = measureTimeMillis {
+                    // iOS answers a hierarchy only when the picture was still changing at its limit
+                    moving = maestro.waitForAppToSettle(appId = appId) != null && maestro.cachedDeviceInfo.platform == Platform.IOS
+                }
+            },
             read = { waitMs -> lookUp(command.selector, waitMs) },
         )) {
             is ReadyWait.Ready -> outcome
             is ReadyWait.NotReady -> fail("Never ready to tap: $name: ${outcome.why} (waited ${outcome.elapsedMs} ms). Nothing was tapped")
         }
 
+        if (moving) logger.warn("TAP-WHEN-READY $name: the screen was STILL CHANGING after ${settleMs}ms; tapping anyway")
         val point = ready.element.bounds.center()
         val tapMs = measureTimeMillis { maestro.tapNow(point, command.longPress) }
         timeMsOfLastInteraction = System.currentTimeMillis()
-        logger.info("TAP-WHEN-READY $name read at ${ready.element.bounds}, tapped $point (reads=${ready.reads} waited=${ready.elapsedMs}ms lastRead=${ready.lastReadMs}ms tap=${tapMs}ms)")
+        logger.info("TAP-WHEN-READY $name read at ${ready.element.bounds}, tapped $point (reads=${ready.reads} waited=${ready.elapsedMs}ms settle=${settleMs}ms lastRead=${ready.lastReadMs}ms tap=${tapMs}ms)")
 
         if (then == null) {
             maestro.waitForAppToSettle()

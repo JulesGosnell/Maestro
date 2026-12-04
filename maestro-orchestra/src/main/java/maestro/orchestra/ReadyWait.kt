@@ -8,6 +8,10 @@ import maestro.utils.network.XCUITestServerError
  * tapWhenReady's first half: wait until an element is there, enabled and not moving, and answer with
  * its LATEST position so the caller can tap it at once. Two consecutive reads must agree. Each read
  * follows the last directly; there is no pause.
+ *
+ * A still element is not enough: while a sheet slides in, iOS already reports the sheet's FINAL positions and
+ * drops touches until the slide is over. So once it looks ready the screen itself must settle, as `tapOn` has it
+ * settle, and a fresh read after that decides. The settle is bounded: a spinner does not hold the tap up.
  */
 internal class ReadyWait(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
 
@@ -24,12 +28,14 @@ internal class ReadyWait(private val nowMs: () -> Long = { System.nanoTime() / 1
         timeoutMs: Long,
         needsEnabled: Boolean,
         onFirstSeen: () -> Unit = {},
+        settle: () -> Unit = {},
         read: (waitMs: Long) -> UiElement?,
     ): Outcome {
         val startMs = nowMs()
         var previous: UiElement? = null
         var seen = false
         var reads = 0
+        var settled = false
         while (true) {
             var miss: XCUITestServerError.TransientIssue? = null
             val waitMs = if (previous == null) (timeoutMs - (nowMs() - startMs)).coerceAtLeast(0) else 0
@@ -49,19 +55,26 @@ internal class ReadyWait(private val nowMs: () -> Long = { System.nanoTime() / 1
             reads++
             val readMs = nowMs() - readStartMs
             val why: String
+            var justSettled = false
             if (current == null) {
                 why = if (seen) "it disappeared again" else "it was not found"
+                settled = false
             } else {
                 val enabled = !needsEnabled || current.isEnabled()
                 val still = previous?.let { TapStableBounds.agree(it.bounds, current.bounds) } ?: false
-                if (enabled && still) return Ready(current, reads, nowMs() - startMs, readMs)
+                if (enabled && still && settled) return Ready(current, reads, nowMs() - startMs, readMs)
+                settled = enabled && still
+                if (settled) {
+                    settle()
+                    justSettled = true
+                }
                 why = if (!enabled) "it stayed disabled" else "it was not still yet (last seen at ${current.bounds}, before that ${previous?.bounds ?: "nowhere"})"
             }
-            // first seen as the time ran out: one more read decides it, nothing has been tapped yet
+            // first seen, or settled, as the time ran out: one more read decides it, nothing has been tapped yet
             val firstSighting = current != null && previous == null
             previous = current
             val elapsedMs = nowMs() - startMs
-            if (elapsedMs >= timeoutMs && !firstSighting) {
+            if (elapsedMs >= timeoutMs && !firstSighting && !justSettled) {
                 miss?.let { throw it }
                 return NotReady(why, elapsedMs)
             }
