@@ -52,6 +52,7 @@ import maestro.orchestra.util.calculateElementRelativePoint
 import maestro.orchestra.util.Env.evaluateScripts
 import maestro.orchestra.yaml.YamlCommandReader
 import maestro.toSwipeDirection
+import kotlin.system.measureTimeMillis
 import maestro.utils.Insight
 import maestro.utils.Insights
 import maestro.utils.MaestroTimer
@@ -368,6 +369,7 @@ class Orchestra(
                 )
             }
 
+            is TapWhenReadyCommand -> tapWhenReady(command)
             is TapOnPointCommand -> tapOnPoint(command, command.retryIfNoChange ?: false)
             is TapOnPointV2Command -> tapOnPointV2Command(command)
             is BackPressCommand -> backPressCommand()
@@ -1357,6 +1359,76 @@ class Orchestra(
             logger.info("Tap not needed: target ${command.selector.description()} gone, terminal state ${unless.description()} visible (norn#491; the caller's own assertion decides success)")
             false
         }
+    }
+
+    /**
+     * Wait until the element is ready, tap it exactly once, then wait for the result. The last read of
+     * its position is followed directly by the touch. That narrows the gap in which the screen can move
+     * under the tap; it does not close it.
+     */
+    private fun tapWhenReady(command: TapWhenReadyCommand): Boolean {
+        val timeoutMs = command.timeoutMs()
+        val name = command.selector.description()
+        val then = command.then
+
+        fun fail(message: String): Nothing = throw MaestroException.AssertionFailure(
+            message = message,
+            hierarchyRoot = maestro.viewHierarchy().root,
+            debugMessage = "tapWhenReady failed. Check the UI hierarchy in debug artifacts for the state of the screen.",
+        )
+
+        val ready = when (val outcome = ReadyWait().await(
+            timeoutMs = timeoutMs,
+            needsEnabled = command.selector.enabled != false,
+            onFirstSeen = { if (then != null && holdsNow(then)) fail("The result was already there before the tap, so it proves nothing: ${then.description()}. Nothing was tapped") },
+            read = { waitMs -> lookUp(command.selector, waitMs) },
+        )) {
+            is ReadyWait.Ready -> outcome
+            is ReadyWait.NotReady -> fail("Never ready to tap: $name: ${outcome.why} (waited ${outcome.elapsedMs} ms). Nothing was tapped")
+        }
+
+        val point = ready.element.bounds.center()
+        val tapMs = measureTimeMillis { maestro.tapNow(point, command.longPress) }
+        timeMsOfLastInteraction = System.currentTimeMillis()
+        logger.info("TAP-WHEN-READY $name read at ${ready.element.bounds}, tapped $point (reads=${ready.reads} waited=${ready.elapsedMs}ms lastRead=${ready.lastReadMs}ms tap=${tapMs}ms)")
+
+        if (then == null) {
+            maestro.waitForAppToSettle()
+            return true
+        }
+
+        // Evidence for a tap that missed: where the element is straight after it. Never decides anything.
+        val after = runCatching { lookUp(command.selector, 0)?.bounds?.toString() ?: "gone" }.getOrElse { "unknown (${it.message})" }
+        if (!evaluateCondition(then, commandOptional = false, timeoutMs = timeoutMs)) {
+            fail("Tapped $name, but the result never came: ${then.description()} (waited $timeoutMs ms). " +
+                "Position read: ${ready.element.bounds}; tapped: $point; position straight after the tap: $after")
+        }
+        return true
+    }
+
+    /** Whether [result] is true on the screen as it is now, without waiting. */
+    private fun holdsNow(result: Condition): Boolean =
+        result.visible?.let { lookUp(it, 0) != null } ?: (lookUp(result.notVisible!!, 0) == null)
+
+    /**
+     * The element as it is now. Where the device can resolve the selector it waits there for up to
+     * [waitMs]; otherwise this is one read of the whole screen and the caller asks again.
+     */
+    private fun lookUp(selector: ElementSelector, waitMs: Long): UiElement? {
+        if (selector.childOf != null) {
+            // the parent is part of the read, so a child that arrives late is found on the next one
+            return try {
+                findElement(selector, optional = false, timeoutMs = 0).element
+            } catch (_: MaestroException.ElementNotFound) {
+                null
+            }
+        }
+        val nearSide = if (maestro.isNearSideAvailable()) NearSideSelectors.from(selector) else null
+        return maestro.findElementWithTimeout(
+            timeoutMs = if (nearSide != null) waitMs else 0,
+            filter = buildFilter(selector).filterFunc,
+            nearSide = nearSide,
+        )?.element
     }
 
     private fun tapOnElementOnce(

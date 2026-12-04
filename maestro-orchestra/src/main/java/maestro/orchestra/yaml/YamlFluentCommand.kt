@@ -58,6 +58,7 @@ import maestro.orchestra.RunFlowCommand
 import maestro.orchestra.RunScriptCommand
 import maestro.orchestra.ScrollCommand
 import maestro.orchestra.ScrollUntilVisibleCommand
+import maestro.orchestra.TapWhenReadyCommand
 import maestro.orchestra.SetAirplaneModeCommand
 import maestro.orchestra.SetLocationCommand
 import maestro.orchestra.SetOrientationCommand
@@ -91,6 +92,8 @@ data class YamlFluentCommand(
     val tapOn: YamlElementSelectorUnion? = null,
     val doubleTapOn: YamlElementSelectorUnion? = null,
     val longPressOn: YamlElementSelectorUnion? = null,
+    val tapWhenReady: YamlTapWhenReady? = null,
+    val longPressWhenReady: YamlTapWhenReady? = null,
     val assertVisible: YamlElementSelectorUnion? = null,
     val assertNotVisible: YamlElementSelectorUnion? = null,
     val assertTrue: YamlAssertTrue? = null,
@@ -159,6 +162,8 @@ data class YamlFluentCommand(
             setPermissions != null -> listOf(setPermissions(command = setPermissions, appId))
             tapOn != null -> listOf(tapCommand(tapOn))
             longPressOn != null -> listOf(tapCommand(longPressOn, longPress = true))
+            tapWhenReady != null -> listOf(tapWhenReadyCommand(tapWhenReady, longPress = false))
+            longPressWhenReady != null -> listOf(tapWhenReadyCommand(longPressWhenReady, longPress = true))
             assertVisible != null -> listOf(
                 MaestroCommand(
                     AssertConditionCommand(
@@ -744,6 +749,34 @@ data class YamlFluentCommand(
                 permissions = command.permissions,
                 label = command.label,
                 optional = command.optional,
+            )
+        )
+    }
+
+    private fun tapWhenReadyCommand(yaml: YamlTapWhenReady, longPress: Boolean): MaestroCommand {
+        val name = if (longPress) "longPressWhenReady" else "tapWhenReady"
+        (yaml.selector as? YamlElementSelector)?.let { s ->
+            // Options of tapOn that would repeat, move, relax or delay the one tap.
+            val refused = listOfNotNull(
+                s.retryTapIfNoChange?.let { "retryTapIfNoChange" }, s.waitUntilVisible?.let { "waitUntilVisible" },
+                s.point?.let { "point" }, s.start?.let { "start" }, s.end?.let { "end" },
+                s.repeat?.let { "repeat" }, s.delay?.let { "delay" }, s.optional?.let { "optional" },
+                s.waitToSettleTimeoutMs?.let { "waitToSettleTimeoutMs" }, s.unlessVisible?.let { "unlessVisible" },
+            )
+            if (refused.isNotEmpty()) throw SyntaxError("Invalid $name: it taps exactly once and is never optional, so it does not accept ${refused.joinToString()}")
+        }
+        val selector = toElementSelector(yaml.selector)
+        if (!hasAnySelector(selector)) throw SyntaxError("Invalid $name: it needs an element to tap")
+        if (yaml.then != null && (yaml.then.visible == null) == (yaml.then.notVisible == null)) {
+            throw SyntaxError("Invalid $name: `then` expects exactly one of `visible` or `notVisible`")
+        }
+        return MaestroCommand(
+            TapWhenReadyCommand(
+                selector = selector,
+                timeout = yaml.timeout ?: TapWhenReadyCommand.DEFAULT_TIMEOUT_IN_MILLIS,
+                then = yaml.then?.let { r -> Condition(visible = r.visible?.let { toElementSelector(it) }, notVisible = r.notVisible?.let { toElementSelector(it) }) },
+                longPress = longPress,
+                label = yaml.label,
             )
         )
     }

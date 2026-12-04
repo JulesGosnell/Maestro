@@ -73,6 +73,7 @@ data class MaestroCommand(
     val setAirplaneModeCommand: SetAirplaneModeCommand? = null,
     val toggleAirplaneModeCommand: ToggleAirplaneModeCommand? = null,
     val retryCommand: RetryCommand? = null,
+    val tapWhenReadyCommand: TapWhenReadyCommand? = null,
 ) {
 
     constructor(command: Command) : this(
@@ -120,7 +121,8 @@ data class MaestroCommand(
         addMediaCommand = command as? AddMediaCommand,
         setAirplaneModeCommand = command as? SetAirplaneModeCommand,
         toggleAirplaneModeCommand = command as? ToggleAirplaneModeCommand,
-        retryCommand = command as? RetryCommand
+        retryCommand = command as? RetryCommand,
+        tapWhenReadyCommand = command as? TapWhenReadyCommand,
     )
 
     fun asCommand(): Command? = when {
@@ -169,6 +171,7 @@ data class MaestroCommand(
         setAirplaneModeCommand != null -> setAirplaneModeCommand
         toggleAirplaneModeCommand != null -> toggleAirplaneModeCommand
         retryCommand != null -> retryCommand
+        tapWhenReadyCommand != null -> tapWhenReadyCommand
         else -> null
     }
 
@@ -180,6 +183,7 @@ data class MaestroCommand(
             assertConditionCommand?.condition?.visible != null -> assertConditionCommand.condition.visible
             assertConditionCommand?.condition?.notVisible != null -> assertConditionCommand.condition.notVisible
             scrollUntilVisible?.selector != null -> scrollUntilVisible.selector
+            tapWhenReadyCommand?.selector != null -> tapWhenReadyCommand.selector
             else -> null
         }
     }

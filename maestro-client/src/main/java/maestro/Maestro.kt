@@ -249,6 +249,11 @@ class Maestro(
         }
     }
 
+    /** One touch at [point], now: no settle wait, screenshot or other device request before it. */
+    fun tapNow(point: Point, longPress: Boolean = false) {
+        if (longPress) driver.longPress(point) else driver.tap(point)
+    }
+
     fun tapOnRelative(
         percentX: Int,
         percentY: Int,

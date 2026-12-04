@@ -444,6 +444,35 @@ data class AssertConditionCommand(
     }
 }
 
+/** Wait for [selector] to be there, enabled and still; tap it once at once; optionally wait for [then]. */
+data class TapWhenReadyCommand(
+    val selector: ElementSelector,
+    /** Bounds each half separately: the wait for the element, and the wait for [then]. */
+    val timeout: String = DEFAULT_TIMEOUT_IN_MILLIS,
+    val then: Condition? = null,
+    val longPress: Boolean = false,
+    override val label: String? = null,
+    override val optional: Boolean = false,
+) : Command {
+
+    fun timeoutMs(): Long = timeout.replace("_", "").toLong()
+
+    override val originalDescription: String
+        get() = "${if (longPress) "Long press" else "Tap"} on ${selector.description()} when ready" +
+            (then?.let { ", then ${it.description()}" } ?: "")
+
+    override fun evaluateScripts(jsEngine: JsEngine): Command = copy(
+        selector = selector.evaluateScripts(jsEngine),
+        timeout = timeout.evaluateScripts(jsEngine),
+        then = then?.evaluateScripts(jsEngine),
+        label = label?.evaluateScripts(jsEngine),
+    )
+
+    companion object {
+        const val DEFAULT_TIMEOUT_IN_MILLIS = "120000"
+    }
+}
+
 data class AssertNoDefectsWithAICommand(
     override val optional: Boolean = true,
     override val label: String? = null,
