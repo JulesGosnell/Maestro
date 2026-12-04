@@ -35,6 +35,8 @@ import android.view.KeyEvent.KEYCODE_SLASH
 import android.view.KeyEvent.KEYCODE_SPACE
 import android.view.KeyEvent.KEYCODE_STAR
 import android.view.KeyEvent.META_SHIFT_LEFT_ON
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -70,6 +72,7 @@ import maestro_android.inputTextResponse
 import maestro_android.launchAppResponse
 import maestro_android.screenshotResponse
 import maestro_android.setLocationResponse
+import maestro_android.swipeResponse
 import maestro_android.tapResponse
 import maestro_android.viewHierarchyResponse
 import org.junit.Test
@@ -398,6 +401,65 @@ class Service(
             responseObserver.onCompleted()
         } catch (t: Throwable) {
             responseObserver.onError(t.internalError())
+        }
+    }
+
+    override fun swipe(
+        request: MaestroAndroid.SwipeRequest,
+        responseObserver: StreamObserver<MaestroAndroid.SwipeResponse>
+    ) {
+        try {
+            pacedSwipe(request)
+
+            responseObserver.onNext(swipeResponse {})
+            responseObserver.onCompleted()
+        } catch (t: Throwable) {
+            responseObserver.onError(t.internalError())
+        }
+    }
+
+    /**
+     * Splits the drag into exactly `steps` steps, evenly spaced in distance and never closer
+     * together than `durationMs / steps`. A device that answers promptly gets the speed `input swipe` would give;
+     * a slow one gets a slower drag. UiDevice.swipe is not used: it sends as fast as the device
+     * answers, so the release speed (and the fling) varies from swipe to swipe.
+     */
+    private fun pacedSwipe(request: MaestroAndroid.SwipeRequest) {
+        val gapMs = request.durationMs.toLong() / request.steps
+        val downTime = SystemClock.uptimeMillis()
+        fun send(action: Int, fraction: Float, wait: Boolean = true): Boolean {
+            val x = request.startX + (request.endX - request.startX) * fraction
+            val y = request.startY + (request.endY - request.startY) * fraction
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                return uiAutomation.injectInputEvent(event, wait)
+            } finally {
+                event.recycle()
+            }
+        }
+
+        // Any failure, the press included (it may still reach the app), must lift the finger again.
+        try {
+            check(send(MotionEvent.ACTION_DOWN, 0f)) { "the device refused the swipe (ACTION_DOWN)" }
+            var last = SystemClock.uptimeMillis()
+            for (i in 1..request.steps) {
+                SystemClock.sleep((last + gapMs - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                last = SystemClock.uptimeMillis()
+                // the host has given up: the rest of this drag must not land in the next command
+                check(!io.grpc.Context.current().isCancelled) { "the swipe was cancelled by the host" }
+                // Refused after an accepted press: the window under the finger has gone (a dialog closed).
+                // Not an error, as with `input swipe`: lift the finger, and the caller sees what moved.
+                // The last step is the release itself.
+                if (i < request.steps && !send(MotionEvent.ACTION_MOVE, i.toFloat() / request.steps)) {
+                    send(MotionEvent.ACTION_CANCEL, 1f, wait = false)
+                    return
+                }
+            }
+            if (!send(MotionEvent.ACTION_UP, 1f)) send(MotionEvent.ACTION_CANCEL, 1f, wait = false)
+        } catch (t: Throwable) {
+            runCatching { send(MotionEvent.ACTION_CANCEL, 1f, wait = false) }
+            throw t
         }
     }
 

@@ -862,7 +862,7 @@ class Orchestra(
 
             val before = maestro.viewHierarchy().root
             val beforeSig = ScrollEnd.signature(before)
-            maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
+            maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
             swipes++
             // The read straight after the gesture can precede the movement (the settle check sees two
             // equal stale reads). Progress is a CONDITION: wait for the screen to change, bounded by the

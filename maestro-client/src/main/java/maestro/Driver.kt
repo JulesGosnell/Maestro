@@ -64,6 +64,14 @@ interface Driver {
 
     fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long)
 
+    /**
+     * [swipe], but the drag always contains its moves however slow the device is. Only Android needs
+     * its own: `input swipe` stops sending moves when [durationMs] is up, so a slow device gets a
+     * press and a release with no drag between them.
+     */
+    fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
+        swipe(elementPoint, direction, durationMs)
+
     fun backPress()
 
     fun inputText(text: String)

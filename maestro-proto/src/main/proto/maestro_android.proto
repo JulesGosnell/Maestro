@@ -36,6 +36,10 @@ service MaestroDriver {
   rpc find(FindRequest) returns (FindResponse) {}
 
   rpc waitUntil(WaitUntilRequest) returns (WaitUntilResponse) {}
+
+  // A drag with a FIXED NUMBER of moves, each handled by the app before the next is sent.
+  // `input swipe` sends moves until a clock runs out: on a slow device that is none at all.
+  rpc swipe(SwipeRequest) returns (SwipeResponse) {}
 }
 
 message EmptyRequest {}
@@ -84,6 +88,17 @@ message TapRequest {
 }
 
 message TapResponse {}
+
+message SwipeRequest {
+  uint32 startX = 1;
+  uint32 startY = 2;
+  uint32 endX = 3;
+  uint32 endY = 4;
+  uint32 steps = 5;
+  uint32 durationMs = 6;
+}
+
+message SwipeResponse {}
 
 message InputTextRequest {
   string text = 1;

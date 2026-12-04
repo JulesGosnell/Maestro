@@ -526,6 +526,30 @@ class AndroidDriver(
         }
     }
 
+    override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) {
+        metrics.measured("operation", mapOf("command" to "swipeWithFixedMoves", "direction" to direction.name, "durationMs" to durationMs.toString())) {
+            val info = deviceInfo()
+            val end = when (direction) {
+                SwipeDirection.UP -> Point(elementPoint.x, (info.heightGrid * 0.1f).toInt())
+                SwipeDirection.DOWN -> Point(elementPoint.x, (info.heightGrid * 0.9f).toInt())
+                SwipeDirection.RIGHT -> Point((info.widthGrid * 0.9f).toInt(), elementPoint.y)
+                SwipeDirection.LEFT -> Point((info.widthGrid * 0.1f).toInt(), elementPoint.y)
+            }
+            runDeviceCall("swipe") {
+                blockingStubWithTimeout.swipe(
+                    swipeRequest {
+                        startX = elementPoint.x
+                        startY = elementPoint.y
+                        endX = end.x
+                        endY = end.y
+                        steps = (durationMs / SWIPE_MS_PER_MOVE).toInt().coerceAtLeast(SWIPE_MIN_MOVES)
+                        this.durationMs = durationMs.toInt()
+                    }
+                ) ?: throw IllegalStateException("Response can't be null")
+            }
+        }
+    }
+
     private fun directionalSwipe(durationMs: Long, start: Point, end: Point) {
         metrics.measured("operation", mapOf("command" to "directionalSwipe", "durationMs" to durationMs.toString())) {
             dadb.shell("input swipe ${start.x} ${start.y} ${end.x} ${end.y} $durationMs")
@@ -1419,6 +1443,10 @@ class AndroidDriver(
         private const val SERVER_LAUNCH_TIMEOUT_MS = 15000L
         private const val MAESTRO_DRIVER_STARTUP_TIMEOUT = "MAESTRO_DRIVER_STARTUP_TIMEOUT"
         private const val WINDOW_UPDATE_TIMEOUT_MS = 750
+
+        // What `input swipe` managed on an idle emulator: about 28 moves in 601 ms (norn, 2026-12-03)
+        private const val SWIPE_MS_PER_MOVE = 21
+        private const val SWIPE_MIN_MOVES = 10
 
         private val REGEX_OPTIONS = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)
 

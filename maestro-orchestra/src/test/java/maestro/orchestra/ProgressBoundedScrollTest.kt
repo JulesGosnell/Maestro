@@ -27,8 +27,9 @@ import java.nio.file.Files
 class ProgressBoundedScrollTest {
 
     /** Each swipe advances to the next screen; the last screen repeats (the list stops moving). */
+    /** [pressMs]: how long the device takes over the press that starts a swipe. */
     /** [lag]: reads after a swipe that still return the OLD screen (the movement lands late). */
-    private class Pages(val mock: Driver, val platform: Platform, val screens: List<TreeNode>, val lag: Int = 0) : Driver by mock {
+    private class Pages(val mock: Driver, val platform: Platform, val screens: List<TreeNode>, val lag: Int = 0, val pressMs: Long = 0) : Driver by mock {
         var page = 0
         var swipes = 0
         private var pending = 0
@@ -40,7 +41,11 @@ class ProgressBoundedScrollTest {
         }
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
         private fun advance() { swipes++; if (lag == 0) page = minOf(page + 1, screens.lastIndex) else pending = lag + 1 }
-        override fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long) = advance()
+        override fun swipe(elementPoint: Point, direction: SwipeDirection, durationMs: Long) {
+            // `input swipe`: moves are sent only while the clock allows; a slow press uses it up
+            if (pressMs < durationMs) advance() else swipes++
+        }
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) = advance()
         override fun swipe(start: Point, end: Point, durationMs: Long) = advance()
         override fun swipe(swipeDirection: SwipeDirection, durationMs: Long) = advance()
     }
@@ -87,6 +92,19 @@ class ProgressBoundedScrollTest {
             list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target"),
         ))
         val (ok, _) = run(driver, search("target"))
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `a device too slow for a timed swipe still scrolls`() {
+        // artha run 47221204412: the press took 1 s of a 601 ms swipe, so no move was ever sent
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            list(220, "a", "b", "c", "d", "e", "f"),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target"),
+        ), pressMs = 60_000)
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
     }
