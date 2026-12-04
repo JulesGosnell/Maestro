@@ -57,9 +57,11 @@ internal class ReadyWait(private val nowMs: () -> Long = { System.nanoTime() / 1
                 if (enabled && still) return Ready(current, reads, nowMs() - startMs, readMs)
                 why = if (!enabled) "it stayed disabled" else "it was not still yet (last seen at ${current.bounds}, before that ${previous?.bounds ?: "nowhere"})"
             }
+            // first seen as the time ran out: one more read decides it, nothing has been tapped yet
+            val firstSighting = current != null && previous == null
             previous = current
             val elapsedMs = nowMs() - startMs
-            if (elapsedMs >= timeoutMs) {
+            if (elapsedMs >= timeoutMs && !firstSighting) {
                 miss?.let { throw it }
                 return NotReady(why, elapsedMs)
             }

@@ -37,6 +37,7 @@ import maestro.MaestroException
 import maestro.Point
 import maestro.ScreenRecording
 import maestro.UiElement
+import maestro.UiElement.Companion.toUiElementOrNull
 import maestro.ViewHierarchy
 import maestro.ai.cloud.Defect
 import maestro.ai.CloudAIPredictionEngine
@@ -1397,14 +1398,24 @@ class Orchestra(
             return true
         }
 
-        // Evidence for a tap that missed: where the element is straight after it. Never decides anything.
-        val after = runCatching { lookUp(command.selector, 0)?.bounds?.toString() ?: "gone" }.getOrElse { "unknown (${it.message})" }
+        // ONE read straight after the tap serves both: a result that shows only briefly, and where the
+        // element is now (evidence for a tap that missed). Two reads would leave a gap that hides a toast.
+        val screen = runCatching { maestro.viewHierarchy() }.getOrNull()
+        val result = then.visible ?: then.notVisible!!
+        if (screen != null && result.childOf == null && (findOn(screen, result) != null) == (then.visible != null)) return true
+        val after = when {
+            screen == null || command.selector.childOf != null -> "unknown"
+            else -> findOn(screen, command.selector)?.bounds?.toString() ?: "gone"
+        }
         if (!evaluateCondition(then, commandOptional = false, timeoutMs = timeoutMs)) {
             fail("Tapped $name, but the result never came: ${then.description()} (waited $timeoutMs ms). " +
                 "Position read: ${ready.element.bounds}; tapped: $point; position straight after the tap: $after")
         }
         return true
     }
+
+    private fun findOn(screen: ViewHierarchy, selector: ElementSelector): UiElement? =
+        buildFilter(selector).filterFunc(screen.aggregate()).firstOrNull()?.toUiElementOrNull()
 
     /** Whether [result] is true on the screen as it is now, without waiting. */
     private fun holdsNow(result: Condition): Boolean =

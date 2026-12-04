@@ -103,6 +103,34 @@ class TapWhenReadyTest {
     }
 
     @Test
+    fun `a result that shows only on the first read after the tap still counts`() {
+        lateinit var toast: Phone
+        toast = phone { reads, taps -> if (taps == 1 && reads == toast.readsAtTap + 1) screen(node("review")) else screen(node("quiz")) }
+        assertThat(run(toast, tap(then = review))).isNull()
+        assertThat(toast.taps).hasSize(1)
+    }
+
+    /** One look at a still element, on a fake clock where each read takes [readMs]. */
+    private fun lookAt(foundFromRead: Int, readMs: Long, timeoutMs: Long): Pair<ReadyWait.Outcome, Int> {
+        var clock = 0L
+        var reads = 0
+        val element = maestro.UiElement(node("quiz"), maestro.Bounds(0, 100, 100, 50))
+        val outcome = ReadyWait { clock }.await(timeoutMs, needsEnabled = true) {
+            clock += readMs
+            if (++reads >= foundFromRead) element else null
+        }
+        return outcome to reads
+    }
+
+    @Test
+    fun `first seen as the time runs out - one more read decides it`() {
+        val (outcome, reads) = lookAt(foundFromRead = 3, readMs = 100, timeoutMs = 300)
+        assertThat(outcome).isInstanceOf(ReadyWait.Ready::class.java)
+        assertThat(reads).isEqualTo(4)
+        assertThat(lookAt(foundFromRead = 4, readMs = 100, timeoutMs = 300).first).isInstanceOf(ReadyWait.NotReady::class.java)
+    }
+
+    @Test
     fun `the result never comes - red after ONE tap, saying where it tapped and where the element went`() {
         val phone = phone { _, taps -> screen(node("quiz", y = if (taps == 0) 100 else 300)) }
         val message = run(phone, tap(then = review))
