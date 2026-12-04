@@ -59,6 +59,7 @@ import util.XCRunnerCLIUtils
 import xcuitest.api.NearSideFindRequest
 import xcuitest.api.NearSideSelectorRequest
 import xcuitest.api.NearSideWaitUntilRequest
+import xcuitest.api.NearSideWaitUntilResponse
 import java.io.File
 import java.net.SocketTimeoutException
 import kotlin.collections.set
@@ -583,17 +584,20 @@ class IOSDriver(
     // the attributes mapViewHierarchy would have built for them from the full dump.
     private fun nearSideWaitUntilVisible(query: OnDeviceElementQuery.NearSide): List<TreeNode> {
         return metrics.measured("operation", mapOf("command" to "nearSideWaitUntil")) {
-            val response = runDeviceCall("waitUntil") {
-                iosDevice.nearSideWaitUntil(
-                    NearSideWaitUntilRequest(
-                        find = NearSideFindRequest(selector = query.selector.toRequest(), limit = NEAR_SIDE_MATCH_LIMIT),
-                        condition = "visible",
-                        timeoutMs = query.waitMs,
+            val wait = waitInSlices(query.waitMs) { sliceMs ->
+                runDeviceCall("waitUntil") {
+                    iosDevice.nearSideWaitUntil(
+                        NearSideWaitUntilRequest(
+                            find = NearSideFindRequest(selector = query.selector.toRequest(), limit = NEAR_SIDE_MATCH_LIMIT),
+                            condition = "visible",
+                            timeoutMs = sliceMs,
+                        )
                     )
-                )
+                }
             }
+            val response = wait.last
             LOGGER.info(
-                "Near-side waitUntil: ok=${response.ok} elapsedMs=${response.elapsedMs} " +
+                "Near-side waitUntil: ok=${response.ok} elapsedMs=${wait.elapsedMs} requests=${wait.requests} " +
                     "deviceMs=${response.last.deviceMs} matches=${response.last.matches.size} truncated=${response.last.truncated}"
             )
             response.last.matches.map { match ->
@@ -708,6 +712,36 @@ class IOSDriver(
         const val NAME = "iOS Simulator"
 
         private const val NEAR_SIDE_MATCH_LIMIT = 10
+
+        // The runner's HTTP server kills any request at 100 s (XCTestHTTPServer.swift) and answers an
+        // empty 500, which fails the flow as an UnknownFailure with no evidence. The margin is for a
+        // last poll that overruns on a slow device.
+        internal const val MAX_WAIT_REQUEST_MS = 60_000L
+
+        /** A whole wait: its last answer, how long it took in all and how many requests it was asked as. */
+        internal data class SlicedWait(val last: NearSideWaitUntilResponse, val elapsedMs: Long, val requests: Int)
+
+        /**
+         * One wait of [timeoutMs], asked as requests of at most [MAX_WAIT_REQUEST_MS] each, ending at
+         * the first that is met or at [timeoutMs]. A wait that fits in one request is sent unchanged.
+         */
+        internal fun waitInSlices(
+            timeoutMs: Long,
+            nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+            request: (sliceMs: Long) -> NearSideWaitUntilResponse,
+        ): SlicedWait {
+            val startMs = nowMs()
+            var remainingMs = timeoutMs
+            var requests = 0
+            while (true) {
+                val sliceMs = minOf(remainingMs, MAX_WAIT_REQUEST_MS)
+                val response = request(sliceMs)
+                requests++
+                val elapsedMs = nowMs() - startMs
+                if (response.ok || sliceMs == remainingMs) return SlicedWait(response, elapsedMs, requests)
+                remainingMs = (timeoutMs - elapsedMs).coerceAtLeast(0)
+            }
+        }
 
         private val LOGGER = LoggerFactory.getLogger(IOSDevice::class.java)
 
