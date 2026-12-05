@@ -1373,9 +1373,9 @@ class Orchestra(
         val name = command.selector.description()
         val then = command.then
 
-        fun fail(message: String): Nothing = throw MaestroException.AssertionFailure(
+        fun fail(message: String, root: TreeNode? = null): Nothing = throw MaestroException.AssertionFailure(
             message = message,
-            hierarchyRoot = maestro.viewHierarchy().root,
+            hierarchyRoot = root ?: maestro.viewHierarchy().root,
             debugMessage = "tapWhenReady failed. Check the UI hierarchy in debug artifacts for the state of the screen.",
         )
 
@@ -1418,8 +1418,13 @@ class Orchestra(
             else -> findOn(screen, command.selector)?.bounds?.toString() ?: "gone"
         }
         if (!evaluateCondition(then, commandOptional = false, timeoutMs = timeoutMs)) {
+            // Where the tap took the app, from the read straight after it and the one the failure needs anyway.
+            val straightAfter = screen?.let { LandingScreen.atPoint(it.root, point) ?: "nothing labelled" } ?: "unknown"
+            val now = runCatching { maestro.viewHierarchy() }.getOrNull()
             fail("Tapped $name, but the result never came: ${then.description()} (waited $timeoutMs ms). " +
-                "Position read: ${ready.element.bounds}; tapped: $point; position straight after the tap: $after")
+                "Position read: ${ready.element.bounds}; tapped: $point; position straight after the tap: $after; " +
+                "at the tap point straight after the tap: $straightAfter. Now ${now?.let { LandingScreen.describe(it.root, point) } ?: "the screen could not be read"}",
+                now?.root)
         }
         return true
     }

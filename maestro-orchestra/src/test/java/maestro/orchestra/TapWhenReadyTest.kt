@@ -155,6 +155,17 @@ class TapWhenReadyTest {
     }
 
     @Test
+    fun `the tap took the app elsewhere - the failure names the screen it landed on and what is at the tap point`() {
+        // A22, run 47482839347: card-training was read and tapped, and My Payslips opened.
+        val payslips = TreeNode(attributes = mutableMapOf("text" to "My Payslips", "bounds" to "[0,20][390,60]"))
+        val phone = phone { _, taps -> if (taps == 0) screen(node("quiz")) else screen(payslips, node("payslips-card", y = 100)) }
+        val message = run(phone, tap(then = review))!!
+        assertThat(message).contains("at the tap point straight after the tap: payslips-card")
+        assertThat(message).contains("the screen shows [\"My Payslips\", payslips-card]")
+        assertThat(phone.taps).hasSize(1)
+    }
+
+    @Test
     fun `a result that was already there proves nothing - red before any tap`() {
         val phone = phone { _, _ -> screen(node("quiz"), node("review")) }
         assertThat(run(phone, tap(then = review))).contains("already there before the tap")
