@@ -848,6 +848,17 @@ class Orchestra(
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
         var swipes = 0
+        // norn#506 (b): what the last moving swipe showed stays put (a tab bar, a header) covers the list
+        var fixed: List<FixedElements.Fixed>? = null
+        fun visibilityOf(element: UiElement): Double {
+            val raw = element.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
+            val known = fixed ?: return raw
+            val clear = FixedElements.visibleFraction(element.bounds, element.treeNode, known, deviceInfo.widthGrid, deviceInfo.heightGrid)
+            if (clear >= raw) return raw
+            val covers = FixedElements.covering(element.bounds, element.treeNode, known).joinToString { "${it.label} ${it.bounds}" }
+            logger.info("Visibility (norn#506 fixed elements): ${"%.0f".format(raw * 100)}% on screen, ${"%.0f".format(clear * 100)}% clear of what stays put while the list scrolls: $covers; target ${element.bounds}")
+            return clear
+        }
 
         while (true) {
             val found = try {
@@ -856,7 +867,7 @@ class Orchestra(
                 null
             }
             if (found != null) {
-                val visibility = found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
+                val visibility = visibilityOf(found)
                 if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
                 } else if (visibility >= command.visibilityPercentageNormalized) {
@@ -883,6 +894,7 @@ class Orchestra(
 
             if (ScrollEnd.signature(after) != beforeSig) {
                 logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast]")
+                FixedElements.learn(before, after)?.let { fixed = it }
                 continue
             }
 
@@ -899,14 +911,14 @@ class Orchestra(
             // screen whenever the geometric end proof failed: iOS exposes no container, and Android
             // content flush with the edge.)
             if (found != null && command.centerElement) {
-                val visibility = found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
+                val visibility = visibilityOf(found)
                 if (visibility >= command.visibilityPercentageNormalized) {
                     logger.info("Centring ended (norn#500): nothing moved, target ${"%.0f".format(visibility * 100)}% visible, not centred, bounds=${found.bounds}")
                     return true
                 }
             }
             val target = command.selector.description()
-            val seen = if (found != null) " (found but ${"%.0f".format(found.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid) * 100)}% visible, below the threshold)" else ""
+            val seen = if (found != null) " (found but ${"%.0f".format(visibilityOf(found) * 100)}% visible, below the threshold)" else ""
             val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen"
             val message = when (ScrollEnd.containerAtEnd(after, direction)) {
                 true -> "Reached the end of the scroll container; $target not present ($evidence) (norn#493)"

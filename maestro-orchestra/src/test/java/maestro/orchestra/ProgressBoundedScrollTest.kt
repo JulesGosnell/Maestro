@@ -96,6 +96,27 @@ class ProgressBoundedScrollTest {
         assertThat(driver.swipes).isEqualTo(1)
     }
 
+    /** iOS-like: rows behind a tab bar that stays at [0,1750][1080,1900]; no scroll container. */
+    private fun behindTabBar(vararg rows: Pair<String, Int>) = TreeNode(
+        attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+        children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,$y][1080,${y + 200}]")) } +
+            TreeNode(attributes = mutableMapOf("resource-id" to "tab-clients", "bounds" to "[0,1750][1080,1900]")),
+    )
+
+    @Test
+    fun `norn#506 - a row on screen but under the tab bar is not visible yet, so the scroll goes on until it is clear`() {
+        // artha run 47508196374: the row counted as 100% visible under the tab bar, and the tap hit tab-clients
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            behindTabBar("a" to 300, "b" to 600),
+            behindTabBar("a" to 100, "b" to 400, "target" to 1640),
+            behindTabBar("a" to -300, "b" to 0, "target" to 1200),
+        ))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(2)
+    }
+
     @Test
     fun `a device too slow for a timed swipe still scrolls`() {
         // artha run 47221204412: the press took 1 s of a 601 ms swipe, so no move was ever sent
