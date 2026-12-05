@@ -159,6 +159,20 @@ class ProgressBoundedScrollTest {
         assertThat(driver.swipes).isEqualTo(1)
     }
 
+    @org.junit.jupiter.api.Disabled("norn#508: RED-PENDING. Android covers are off (the page behind a sheet was learned as fixed); a bottom nav drawn AFTER the list is a real cover, and needs the draw-order rule")
+    @Test
+    fun `norn#508 - Android - a bottom nav drawn after the list covers a row, so the scroll goes on until it is clear`() {
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            behindTabBar("a" to 300, "b" to 600),
+            behindTabBar("a" to 100, "b" to 400, "target" to 1640),
+            behindTabBar("a" to -300, "b" to 0, "target" to 1200),
+        ))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(2)
+    }
+
     @Test
     fun `a device too slow for a timed swipe still scrolls`() {
         // artha run 47221204412: the press took 1 s of a 601 ms swipe, so no move was ever sent
