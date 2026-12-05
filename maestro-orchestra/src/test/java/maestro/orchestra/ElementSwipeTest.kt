@@ -107,6 +107,14 @@ class ElementSwipeTest {
     }
 
     @Test
+    fun `a malformed percentage is a clear message, not a NumberFormatException`() {
+        for (bad in listOf("10.5%,50%", "x%,50%")) {
+            val e = assertThrows<IllegalArgumentException> { ElementSwipe.parse(bad) }
+            assertThat(e.message).contains("must be \"x%,y%\" with whole numbers")
+        }
+    }
+
+    @Test
     fun `the point maths`() {
         val (a, b) = ElementSwipe.points(Bounds(10, 20, 101, 51), 1000, 1000, "0%,0%", "100%,100%", "x")
         assertThat(a).isEqualTo(Point(10, 20))

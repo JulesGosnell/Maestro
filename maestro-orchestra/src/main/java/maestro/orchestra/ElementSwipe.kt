@@ -40,7 +40,9 @@ internal object ElementSwipe {
     fun parse(spec: String): Pair<Int, Int> {
         val parts = spec.split(",").map { it.trim() }
         require(parts.size == 2 && parts.all { it.endsWith("%") }) { "swipe inside an element: '$spec' must be \"x%,y%\"" }
-        val (x, y) = parts.map { it.removeSuffix("%").trim().toInt() }
+        val nums = parts.map { it.removeSuffix("%").trim().toIntOrNull() }
+        require(nums.all { it != null }) { "swipe inside an element: '$spec' must be \"x%,y%\" with whole numbers" }
+        val (x, y) = nums.map { it!! }
         require(x in 0..100 && y in 0..100) { "swipe inside an element: '$spec' must be between 0% and 100%" }
         return x to y
     }
