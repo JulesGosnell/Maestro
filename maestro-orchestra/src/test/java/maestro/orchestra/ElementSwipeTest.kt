@@ -80,8 +80,9 @@ class ElementSwipeTest {
     }
 
     @Test
-    fun `too little of it on screen - red, and nothing is swiped`() {
-        val phone = Phone(mockk(relaxed = true), Platform.IOS, 375, 812, screen(375, 812, "[24,810][350,900]"))
+    fun `too little of it to swipe inside - red, and nothing is swiped`() {
+        // (an element mostly OFF screen is not found at all: Maestro's lookup already drops it)
+        val phone = Phone(mockk(relaxed = true), Platform.IOS, 375, 812, screen(375, 812, "[24,500][350,502]"))
         val e = run(phone, stroke)
         assertThat(e).isInstanceOf(MaestroException.AssertionFailure::class.java)
         assertThat(e!!.message).contains("only 326 x 2 of it is on screen")
