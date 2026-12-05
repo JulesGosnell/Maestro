@@ -1410,7 +1410,7 @@ class Orchestra(
 
         // ONE read straight after the tap serves both: a result that shows only briefly, and where the
         // element is now (evidence for a tap that missed). Two reads would leave a gap that hides a toast.
-        val screen = runCatching { maestro.viewHierarchy() }.getOrNull()
+        val screen = readScreenOrNull()
         val result = then.visible ?: then.notVisible!!
         if (screen != null && result.childOf == null && (findOn(screen, result) != null) == (then.visible != null)) return true
         val after = when {
@@ -1420,13 +1420,22 @@ class Orchestra(
         if (!evaluateCondition(then, commandOptional = false, timeoutMs = timeoutMs)) {
             // Where the tap took the app, from the read straight after it and the one the failure needs anyway.
             val straightAfter = screen?.let { LandingScreen.atPoint(it.root, point) ?: "nothing labelled" } ?: "unknown"
-            val now = runCatching { maestro.viewHierarchy() }.getOrNull()
+            val now = readScreenOrNull()
             fail("Tapped $name, but the result never came: ${then.description()} (waited $timeoutMs ms). " +
                 "Position read: ${ready.element.bounds}; tapped: $point; position straight after the tap: $after; " +
                 "at the tap point straight after the tap: $straightAfter. Now ${now?.let { LandingScreen.describe(it.root, point) } ?: "the screen could not be read"}",
                 now?.root)
         }
         return true
+    }
+
+    /** One read of the screen for evidence only: a failed read is "unknown", but an Error or an interrupt still stops the run. */
+    private fun readScreenOrNull(): ViewHierarchy? = try {
+        maestro.viewHierarchy()
+    } catch (e: InterruptedException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     private fun findOn(screen: ViewHierarchy, selector: ElementSelector): UiElement? =
