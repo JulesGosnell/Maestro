@@ -71,6 +71,9 @@ data class SwipeCommand(
             elementSelector != null && direction != null -> {
                 "Swiping in $direction direction on ${elementSelector.description()}"
             }
+            elementSelector != null && startRelative != null && endRelative != null -> {
+                "Swipe inside ${elementSelector.description()} from ($startRelative) to ($endRelative) of it in $duration ms"
+            }
             direction != null -> {
                 "Swiping in $direction direction in $duration ms"
             }

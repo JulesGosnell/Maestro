@@ -918,6 +918,17 @@ data class YamlFluentCommand(
             }
 
             is YamlSwipeElement -> return swipeElementCommand(swipe)
+            is YamlSwipeInsideElement -> return MaestroCommand(
+                swipeCommand = SwipeCommand(
+                    elementSelector = toElementSelector(swipe.from),
+                    startRelative = swipe.start,
+                    endRelative = swipe.end,
+                    duration = swipe.duration,
+                    label = swipe.label,
+                    optional = swipe.optional,
+                    waitToSettleTimeoutMs = swipe.waitToSettleTimeoutMs,
+                )
+            )
             else -> {
                 throw IllegalStateException(
                     "Provide swipe direction UP, DOWN, RIGHT OR LEFT or by giving explicit " +

@@ -1859,6 +1859,22 @@ class Orchestra(
         val start = command.startPoint
         val end = command.endPoint
         when {
+            elementSelector != null && startRelative != null && endRelative != null -> {
+                val found = findElement(elementSelector, optional = command.optional).element
+                val info = maestro.deviceInfo()
+                val (from, to) = try {
+                    ElementSwipe.points(found.bounds, info.widthGrid, info.heightGrid, startRelative, endRelative, elementSelector.description())
+                } catch (e: ElementSwipe.TooLittleOnScreen) {
+                    throw MaestroException.AssertionFailure(
+                        message = e.message!!,
+                        hierarchyRoot = maestro.viewHierarchy().root,
+                        debugMessage = "Scroll the element onto the screen before swiping inside it.",
+                    )
+                }
+                logger.info("Swipe inside ${elementSelector.description()} at ${found.bounds}: $from -> $to")
+                maestro.swipe(startPoint = from, endPoint = to, duration = command.duration, waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
+            }
+
             elementSelector != null && direction != null -> {
                 val uiElement = findElement(elementSelector, optional = command.optional)
                 maestro.swipe(

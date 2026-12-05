@@ -44,6 +44,17 @@ data class YamlRelativeCoordinateSwipe(
     override val waitToSettleTimeoutMs: Int? = null,
 ) : YamlSwipe
 
+/** norn: `from` with start/end as percentages of the ELEMENT (see maestro.orchestra.ElementSwipe). */
+data class YamlSwipeInsideElement(
+    val from: YamlElementSelectorUnion,
+    val start: String,
+    val end: String,
+    override val duration: Long = DEFAULT_DURATION_IN_MILLIS,
+    override val label: String? = null,
+    override val optional: Boolean,
+    override val waitToSettleTimeoutMs: Int? = null,
+) : YamlSwipe
+
 @JsonDeserialize(`as` = YamlSwipeElement::class)
 data class YamlSwipeElement(
     @JsonFormat(with = [JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_PROPERTIES])
@@ -72,6 +83,24 @@ class YamlSwipeDeserializer : JsonDeserializer<YamlSwipe>() {
                 check(root.get("direction") == null) { "You cannot provide direction with start/end swipe." }
                 check(root.get("start") != null && root.get("end") != null) {
                     "You need to provide both start and end coordinates, to swipe with coordinates"
+                }
+                if (input.contains("from")) {
+                    val start = root.path("start").toString().replace("\"", "")
+                    val end = root.path("end").toString().replace("\"", "")
+                    check(start.contains("%") && end.contains("%")) {
+                        "With `from`, start and end are percentages of the element (\"x%,y%\"), found: ($start, $end)"
+                    }
+                    maestro.orchestra.ElementSwipe.parse(start)
+                    maestro.orchestra.ElementSwipe.parse(end)
+                    return YamlSwipeInsideElement(
+                        from = mapper.convertValue(root.get("from"), YamlElementSelectorUnion::class.java),
+                        start = start,
+                        end = end,
+                        duration = duration,
+                        label = label,
+                        optional = optional,
+                        waitToSettleTimeoutMs = waitToSettleTimeoutMs,
+                    )
                 }
                 return resolveCoordinateSwipe(root, duration, label, optional, waitToSettleTimeoutMs)
             }
