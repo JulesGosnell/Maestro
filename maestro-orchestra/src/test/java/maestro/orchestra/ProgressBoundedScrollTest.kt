@@ -118,6 +118,24 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
+    fun `norn#506 - at the list end, a row clipped by its own fixed container still passes, never a false red`() {
+        fun page(top: Int) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("resource-id" to "list", "bounds" to "[0,200][1080,1700]"),
+                children = listOf("a" to top, "target" to top + 1300).map { (id, y) ->
+                    TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,$y][1080,${y + 200}]"))
+                },
+            )),
+        )
+        // the target ends at 1720, past the container's 1700 edge but on the screen; then nothing moves
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(page(1000), page(220)))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+    }
+
+    @Test
     fun `a device too slow for a timed swipe still scrolls`() {
         // artha run 47221204412: the press took 1 s of a 601 ms swipe, so no move was ever sent
         val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(

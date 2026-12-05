@@ -32,21 +32,39 @@ internal object FixedElements {
      * The visible fraction of [target] on a [width] x [height] screen, not counting what [fixed] covers.
      * The target itself and anything containing it are not covers.
      */
-    fun visibleFraction(target: Bounds, targetNode: TreeNode, fixed: List<Fixed>, width: Int, height: Int): Double {
+    fun visibleFraction(target: Bounds, targetNode: TreeNode, fixed: List<Fixed>, width: Int, height: Int, screens: List<TreeNode> = emptyList()): Double {
         val area = target.width.toLong() * target.height
         if (area <= 0) return 0.0
         val clip = intersect(target, Bounds(0, 0, width, height)) ?: return 0.0
-        val covers = covering(target, targetNode, fixed).mapNotNull { intersect(clip, it.bounds) }
+        val covers = covering(target, targetNode, fixed, screens).mapNotNull { intersect(clip, it.bounds) }
         return (clip.area() - unionArea(covers)).toDouble() / area
     }
 
     /**
      * The fixed elements that cover part of [target]: never the target itself or one of its own
-     * descendants (a pinned header and its title), never an element that contains it (a container).
+     * descendants (a pinned header and its title), never an element that contains it, and never one of
+     * its ancestors in any of [screens] (full reads): a scroll container stays put while its rows move,
+     * and a row clipped at its edge is NOT inside its bounds (smithr review).
      */
-    fun covering(target: Bounds, targetNode: TreeNode, fixed: List<Fixed>): List<Fixed> {
-        val own = targetNode.aggregate().mapNotNull { n -> label(n)?.let { l -> n.toUiElementOrNull()?.bounds?.let { Fixed(l, it) } } }.toSet()
-        return fixed.filter { f -> f !in own && f.bounds != target && !contains(f.bounds, target) && intersect(target, f.bounds) != null }
+    fun covering(target: Bounds, targetNode: TreeNode, fixed: List<Fixed>, screens: List<TreeNode> = emptyList()): List<Fixed> {
+        val own = targetNode.aggregate().mapNotNull { fixedOf(it) }.toSet()
+        val key = fixedOf(targetNode)
+        val ancestors = if (key == null) emptySet() else screens.flatMap { ancestorsOf(it, key) }.toSet()
+        return fixed.filter { f ->
+            f !in own && f !in ancestors && f.bounds != target && !contains(f.bounds, target) && intersect(target, f.bounds) != null
+        }
+    }
+
+    private fun fixedOf(node: TreeNode): Fixed? = label(node)?.let { l -> node.toUiElementOrNull()?.bounds?.let { Fixed(l, it) } }
+
+    /** The labelled nodes on the path from [root] down to a node that is [target] (same label and bounds). */
+    private fun ancestorsOf(root: TreeNode, target: Fixed): List<Fixed> {
+        fun walk(node: TreeNode, path: List<TreeNode>): List<TreeNode>? {
+            if (fixedOf(node) == target) return path
+            for (child in node.children) walk(child, path + node)?.let { return it }
+            return null
+        }
+        return walk(root, emptyList())?.mapNotNull { fixedOf(it) } ?: emptyList()
     }
 
     fun label(node: TreeNode): String? {

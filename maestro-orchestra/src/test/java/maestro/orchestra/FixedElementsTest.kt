@@ -55,4 +55,16 @@ class FixedElementsTest {
         assertThat(fixed.map { it.label }).containsExactly("header", "header-title")
         assertThat(FixedElements.visibleFraction(Bounds(0, 40, 375, 60), header, fixed, 375, 812)).isEqualTo(1.0)
     }
+
+    @Test
+    fun `smithr review - the target's own scroll container stays put but never covers a row clipped at its edge`() {
+        // the row sticks out of the bottom of a labelled container that does not move while its rows do
+        val rowC = n("row-c", 0, 650, 375, 750)
+        val b = screen(n("list", 0, 100, 375, 700, children = listOf(n("row-a", 0, 300, 375, 400))))
+        val a = screen(n("list", 0, 100, 375, 700, children = listOf(n("row-a", 0, 200, 375, 300), rowC)))
+        val fixed = FixedElements.learn(b, a)!!
+        assertThat(fixed.map { it.label }).containsExactly("list")
+        assertThat(FixedElements.covering(Bounds(0, 650, 375, 100), rowC, fixed, listOf(a))).isEmpty()
+        assertThat(FixedElements.visibleFraction(Bounds(0, 650, 375, 100), rowC, fixed, 375, 812, listOf(a))).isEqualTo(1.0)
+    }
 }

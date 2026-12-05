@@ -850,12 +850,15 @@ class Orchestra(
         var swipes = 0
         // norn#506 (b): what the last moving swipe showed stays put (a tab bar, a header) covers the list
         var fixed: List<FixedElements.Fixed>? = null
+        // the last FULL read (a near-side find returns the element alone), for the target's ancestors
+        var lastScreen: TreeNode? = null
         fun visibilityOf(element: UiElement): Double {
             val raw = element.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
             val known = fixed ?: return raw
-            val clear = FixedElements.visibleFraction(element.bounds, element.treeNode, known, deviceInfo.widthGrid, deviceInfo.heightGrid)
+            val screens = listOfNotNull(lastScreen)
+            val clear = FixedElements.visibleFraction(element.bounds, element.treeNode, known, deviceInfo.widthGrid, deviceInfo.heightGrid, screens)
             if (clear >= raw) return raw
-            val covers = FixedElements.covering(element.bounds, element.treeNode, known).joinToString { "${it.label} ${it.bounds}" }
+            val covers = FixedElements.covering(element.bounds, element.treeNode, known, screens).joinToString { "${it.label} ${it.bounds}" }
             logger.info("Visibility (norn#506 fixed elements): ${"%.0f".format(raw * 100)}% on screen, ${"%.0f".format(clear * 100)}% clear of what stays put while the list scrolls: $covers; target ${element.bounds}")
             return clear
         }
@@ -894,6 +897,7 @@ class Orchestra(
 
             if (ScrollEnd.signature(after) != beforeSig) {
                 logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast]")
+                lastScreen = after
                 FixedElements.learn(before, after)?.let { fixed = it }
                 continue
             }
