@@ -897,8 +897,13 @@ class Orchestra(
 
             if (ScrollEnd.signature(after) != beforeSig) {
                 logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast]")
-                lastScreen = after
-                FixedElements.learn(before, after)?.let { fixed = it }
+                // iOS only (artha batch-1205a): Android reports bounds already clipped to the scroll container, so
+                // nothing outside it can overlap a row; and its read includes the page BEHIND a sheet, which stays put
+                // while the sheet scrolls and was learned as "fixed", covering the sheet's own fields (12 false reds).
+                if (deviceInfo.platform == Platform.IOS) {
+                    lastScreen = after
+                    FixedElements.learn(before, after)?.let { fixed = it }
+                }
                 continue
             }
 

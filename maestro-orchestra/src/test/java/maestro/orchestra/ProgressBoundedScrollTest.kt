@@ -136,6 +136,30 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
+    fun `norn#506 - Android - the page BEHIND a sheet stays put while the sheet scrolls, and does not cover the sheet's field`() {
+        // artha batch-1205a: mar-prn-reason / visit-notes-input in a sheet over the visit list. The list behind it was
+        // learned as fixed and "covered" the field (17-87% clear), so the scroll ran to the sheet's end and went red.
+        fun page(top: Int) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(
+                TreeNode(attributes = mutableMapOf("resource-id" to "bg-1", "bounds" to "[0,700][1080,1000]")),
+                TreeNode(attributes = mutableMapOf("resource-id" to "bg-2", "bounds" to "[0,1000][1080,1300]")),
+                TreeNode(
+                    attributes = mutableMapOf("resource-id" to "sheet", "bounds" to "[0,600][1080,1400]", "scrollable" to "true"),
+                    children = listOf("a" to top, "b" to top + 300, "target" to top + 600)
+                        .filter { (_, y) -> y + 200 > 600 && y < 1400 }
+                        .map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,${maxOf(y, 600)}][1080,${minOf(y + 200, 1400)}]")) },
+                ),
+            ),
+        )
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(page(1000), page(600)))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    @Test
     fun `a device too slow for a timed swipe still scrolls`() {
         // artha run 47221204412: the press took 1 s of a 601 ms swipe, so no move was ever sent
         val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
