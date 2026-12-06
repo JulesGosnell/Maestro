@@ -88,6 +88,22 @@ class HostTouchTest {
     }
 
     @Test
+    fun `a fresh helper that cannot get ready while the VM is still stalled is bounded, and retires to XCTest`() {
+        var stock = 0
+        val touch = hostTouch("failhang", readyTimeoutMs = 300)
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat(stock).isEqualTo(0)
+        // nothing reached the fresh helper, so XCTest may take this gesture; bounded by the ready timeout
+        val started = System.nanoTime()
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3_000L)
+        assertThat(stock).isEqualTo(1)
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat(stock).isEqualTo(2)
+        assertThat(sent()).hasSize(1)
+    }
+
+    @Test
     fun `a second failure after sending retires host touch - later gestures use XCTest`() {
         var stock = 0
         val touch = hostTouch("fail")
