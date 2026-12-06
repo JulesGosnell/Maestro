@@ -5,6 +5,7 @@
 #   ok       answers every gesture "ok 100.0 0.2"
 #   refuse   answers "refused <why>"
 #   fail     answers "err <why>"
+#   failonce the FIRST helper process (no <record-file>.failed yet) never answers; later ones answer ok
 #   silent   never answers
 #   die      exits once it has a command
 #   noready  says "fail no simulator" and exits
@@ -21,6 +22,7 @@ while IFS= read -r line; do
     ok) echo "ok 100.0 0.2" ;;
     refuse) echo "refused tap outside the screen" ;;
     fail) echo "err 1 of 2 messages unacknowledged, 0 failed" ;;
+    failonce) if [ -e "$record.failed" ]; then echo "ok 100.0 0.2"; else : > "$record.failed"; echo "err stalled"; fi ;;
     silent) : ;;
     die) exit 0 ;;
   esac

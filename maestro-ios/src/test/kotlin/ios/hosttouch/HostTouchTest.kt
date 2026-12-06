@@ -76,20 +76,35 @@ class HostTouchTest {
     }
 
     @Test
-    fun `a helper that fails after sending is NOT followed by XCTest, and is retired`() {
+    fun `a helper that fails after sending is NOT followed by XCTest, and the next gesture gets a fresh helper`() {
+        var stock = 0
+        val touch = hostTouch("failonce")
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat(stock).isEqualTo(0)
+        // norn#510: not re-sent, and not handed to XCTest for the rest of the session
+        touch.tap(100, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat(stock).isEqualTo(0)
+        assertThat(sent()).containsExactly("tap 0.500000 0.500000 100", "tap 0.256410 0.500000 100").inOrder()
+    }
+
+    @Test
+    fun `a second failure after sending retires host touch - later gestures use XCTest`() {
         var stock = 0
         val touch = hostTouch("fail")
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
         touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
         assertThat(stock).isEqualTo(0)
         touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
         assertThat(stock).isEqualTo(1)
-        assertThat(sent()).hasSize(1)
+        assertThat(sent()).hasSize(2)
     }
 
     @Test
     fun `a helper that dies mid-gesture is not followed by XCTest for that gesture`() {
         var stock = 0
         val touch = hostTouch("die")
+        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
+        assertThat(stock).isEqualTo(0)
         touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
         assertThat(stock).isEqualTo(0)
         touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }

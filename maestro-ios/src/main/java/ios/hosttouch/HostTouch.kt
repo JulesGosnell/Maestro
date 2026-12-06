@@ -20,7 +20,10 @@ import java.security.MessageDigest
  * path cannot take it: the helper is missing or will not start, the screen XCTest reports does
  * not match the simulator's, the point is off the screen, or the helper refuses it. Once the
  * helper has sent something and then failed, the touch may have landed, so the gesture is NOT
- * sent again; the helper is retired and later gestures go to XCTest.
+ * sent again. That helper is closed and the NEXT gesture starts a fresh one (norn#510: one host
+ * stall used to send every later gesture of the session to XCTest, whose taps backboardd drops
+ * under load). A second failure, or a fresh helper that will not start, retires host touch and
+ * later gestures go to XCTest.
  *
  * Every gesture logs one line: which path ran, and on the host path the down→up time this
  * process measured.
@@ -33,6 +36,8 @@ class HostTouch(
 
     private var helper: HostTouchHelper? = null
     private var retired: String? = null
+    /** Helpers that failed after sending, this session. One gets a fresh helper; [MAX_FAILURES] retire. */
+    private var failures = 0
     private var unusable = ""
     private var orientation = HostTouchGeometry.PORTRAIT
     private var screenChecked = false
@@ -106,10 +111,20 @@ class HostTouch(
                 }
                 is HostTouchHelper.Reply.Refused -> return@run "helper refused: ${reply.reason}"
                 is HostTouchHelper.Reply.Failed -> {
-                    retire("helper failed after sending: ${reply.reason}")
+                    failures++
+                    val next = if (failures >= MAX_FAILURES) {
+                        retire("helper failed after sending, $failures times: ${reply.reason}")
+                        "Later gestures use XCTest."
+                    } else {
+                        // norn#510: the next gesture starts a fresh helper (and checks its screen)
+                        helper?.close()
+                        helper = null
+                        screenChecked = false
+                        "The next gesture starts a fresh helper."
+                    }
                     logger.warn(
                         "[DriverIssues] [HostTouch] $what path=host FAILED after sending (${reply.reason}); " +
-                            "not re-sent, since it may have landed. Later gestures use XCTest. took=${took()}ms"
+                            "not re-sent, since it may have landed. $next took=${took()}ms"
                     )
                     return
                 }
@@ -181,6 +196,9 @@ class HostTouch(
 
         /** Beyond the gesture's own length, how long an answer may take before it counts as lost. */
         private const val REPLY_SLACK_MS = 10_000L
+
+        /** Failures after sending before host touch is retired for the session (norn#510). */
+        const val MAX_FAILURES = 2
 
         private fun f(v: Double) = "%.6f".format(java.util.Locale.ROOT, v)
 
