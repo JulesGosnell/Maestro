@@ -104,9 +104,12 @@ class HostTouch(
             val b = HostTouchGeometry.toPortraitFraction(x2, y2, orientation, h.portraitWidth, h.portraitHeight)
             if (a == null || b == null) return@run "off the $orientation screen"
             val (line, gestureMs) = command(a, b)
+            // Host wall clock at send; the simulator shares the host clock, so this lines up with
+            // backboardd TouchEvents in the sim unified log (smithr#1735).
+            val sentAt = java.time.Instant.now()
             when (val reply = h.request(line, gestureMs + REPLY_SLACK_MS)) {
                 is HostTouchHelper.Reply.Ok -> {
-                    logger.info("[HostTouch] $what path=host down->up=${reply.downUpMs}ms ack=${reply.ackMs}ms took=${took()}ms")
+                    logger.info("[HostTouch] $what path=host sentAt=$sentAt down->up=${reply.downUpMs}ms ack=${reply.ackMs}ms took=${took()}ms")
                     return
                 }
                 is HostTouchHelper.Reply.Refused -> return@run "helper refused: ${reply.reason}"
@@ -123,7 +126,7 @@ class HostTouch(
                         "The next gesture starts a fresh helper."
                     }
                     logger.warn(
-                        "[DriverIssues] [HostTouch] $what path=host FAILED after sending (${reply.reason}); " +
+                        "[DriverIssues] [HostTouch] $what path=host sentAt=$sentAt FAILED after sending (${reply.reason}); " +
                             "not re-sent, since it may have landed. $next took=${took()}ms"
                     )
                     return
