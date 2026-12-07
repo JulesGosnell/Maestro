@@ -879,6 +879,10 @@ class Orchestra(
             }
 
             val before = maestro.viewHierarchy().root
+            // norn#512 (2): bounds evidence, once before the first swipe; after each swipe on the Progress line
+            fun bounds(root: TreeNode) = ProgressBounds.describe(root, found?.treeNode, found?.bounds,
+                command.visibilityPercentageNormalized, deviceInfo.widthGrid, deviceInfo.heightGrid)
+            if (swipes == 0) logger.info("Progress (norn#493) before first swipe $direction: ${bounds(before)}")
             val beforeSig = ScrollEnd.signature(before)
             maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
             swipes++
@@ -896,7 +900,7 @@ class Orchestra(
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
 
             if (ScrollEnd.signature(after) != beforeSig) {
-                logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast]")
+                logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after)}")
                 // iOS only (artha batch-1205a): Android reports bounds already clipped to the scroll container, so
                 // nothing outside it can overlap a row; and its read includes the page BEHIND a sheet, which stays put
                 // while the sheet scrolls and was learned as "fixed", covering the sheet's own fields (12 false reds).
