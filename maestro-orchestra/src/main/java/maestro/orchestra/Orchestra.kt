@@ -844,6 +844,13 @@ class Orchestra(
      */
     private val PROGRESS_CHANGE_BOUND_MS = 2000
 
+    /** norn#512 (2): test hook; sees every Progress line the log gets. */
+    internal var progressLogSink: ((String) -> Unit)? = null
+    private fun progressLog(line: String) {
+        logger.info(line)
+        progressLogSink?.invoke(line)
+    }
+
     private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
@@ -852,16 +859,22 @@ class Orchestra(
         var fixed: List<FixedElements.Fixed>? = null
         // the last FULL read (a near-side find returns the element alone), for the target's ancestors
         var lastScreen: TreeNode? = null
-        fun visibilityOf(element: UiElement): Double {
+        // norn#512 (2): the one computation the loop decides on, shared with the Progress log
+        fun decide(element: UiElement): ProgressBounds.Decision {
             val raw = element.getVisiblePercentage(deviceInfo.widthGrid, deviceInfo.heightGrid)
-            val known = fixed ?: return raw
-            val screens = listOfNotNull(lastScreen)
-            val clear = FixedElements.visibleFraction(element.bounds, element.treeNode, known, deviceInfo.widthGrid, deviceInfo.heightGrid, screens)
-            if (clear >= raw) return raw
-            val covers = FixedElements.covering(element.bounds, element.treeNode, known, screens).joinToString { "${it.label} ${it.bounds}" }
-            logger.info("Visibility (norn#506 fixed elements): ${"%.0f".format(raw * 100)}% on screen, ${"%.0f".format(clear * 100)}% clear of what stays put while the list scrolls: $covers; target ${element.bounds}")
+            val known = fixed ?: return ProgressBounds.Decision(raw, null, raw)
+            val clear = FixedElements.visibleFraction(element.bounds, element.treeNode, known, deviceInfo.widthGrid, deviceInfo.heightGrid, listOfNotNull(lastScreen))
+            return ProgressBounds.Decision(raw, clear, minOf(raw, clear))
+        }
+        fun visibilityOf(element: UiElement): Double {
+            val d = decide(element)
+            val clear = d.fixedClear
+            if (clear == null || clear >= d.raw) return d.raw
+            val covers = FixedElements.covering(element.bounds, element.treeNode, fixed!!, listOfNotNull(lastScreen)).joinToString { "${it.label} ${it.bounds}" }
+            logger.info("Visibility (norn#506 fixed elements): ${"%.0f".format(d.raw * 100)}% on screen, ${"%.0f".format(clear * 100)}% clear of what stays put while the list scrolls: $covers; target ${element.bounds}")
             return clear
         }
+        val heights = mutableMapOf<String, Int>()
 
         while (true) {
             val found = try {
@@ -869,6 +882,7 @@ class Orchestra(
             } catch (ignored: MaestroException.ElementNotFound) {
                 null
             }
+            val decision = found?.let { decide(it) }
             if (found != null) {
                 val visibility = visibilityOf(found)
                 if (command.centerElement && visibility > 0.1) {
@@ -881,8 +895,9 @@ class Orchestra(
             val before = maestro.viewHierarchy().root
             // norn#512 (2): bounds evidence, once before the first swipe; after each swipe on the Progress line
             fun bounds(root: TreeNode) = ProgressBounds.describe(root, found?.treeNode, found?.bounds,
-                command.visibilityPercentageNormalized, deviceInfo.widthGrid, deviceInfo.heightGrid)
-            if (swipes == 0) logger.info("Progress (norn#493) before first swipe $direction: ${bounds(before)}")
+                command.visibilityPercentageNormalized, deviceInfo.widthGrid, deviceInfo.heightGrid,
+                decision, deviceInfo.platform == Platform.ANDROID, heights)
+            if (swipes == 0) progressLog("Progress (norn#493) before first swipe $direction: ${bounds(before)}")
             val beforeSig = ScrollEnd.signature(before)
             maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
             swipes++
@@ -900,7 +915,7 @@ class Orchestra(
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
 
             if (ScrollEnd.signature(after) != beforeSig) {
-                logger.info("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after)}")
+                progressLog("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after)}")
                 // iOS only (artha batch-1205a): Android reports bounds already clipped to the scroll container, so
                 // nothing outside it can overlap a row; and its read includes the page BEHIND a sheet, which stays put
                 // while the sheet scrolls and was learned as "fixed", covering the sheet's own fields (12 false reds).

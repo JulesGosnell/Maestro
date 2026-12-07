@@ -6,61 +6,94 @@ import maestro.TreeNode
 import maestro.UiElement.Companion.toUiElementOrNull
 
 /**
- * norn#512 (2): evidence for each progress-bounded swipe, logging only. Says what the search is
- * clipped by (the container), how much of a partially visible target shows and against what, and
- * what overlaps the target that is neither its ancestor nor its descendant (a band covering it is
- * occlusion, not clipping).
+ * norn#512 (2): evidence for each progress-bounded swipe, logging only. Says what the loop decided
+ * on, what the search is clipped by (the container), how much of a partially visible target shows
+ * and against what, and what overlaps the target that is neither its ancestor nor its descendant
+ * (a band covering it is occlusion, not clipping).
  */
 object ProgressBounds {
 
     const val MAX_OVERLAPS = 5
     private const val LABEL_MAX = 24
 
+    /** The loop's own visibility verdict: raw window fraction, #506 fixed-clear fraction (if any), and the one it used. */
+    data class Decision(val raw: Double, val fixedClear: Double?, val decided: Double)
+
     /**
      * @param root the current full read
-     * @param target the element the selector matched, or null
-     * @param targetBounds its bounds
-     * @param threshold the visibility threshold (0..1); a target at or above it is not "partial"
+     * @param target the element the selector matched (before this read's swipe), or null
+     * @param threshold the visibility threshold (0..1); a target below it is "partial"
+     * @param decision what the loop decided on for [target]
+     * @param android Android reports bounds clipped to the container: a shrunken height is the clipping
+     * @param heights per target, the largest height seen so far (updated here)
+     * @param androidApi the device API level when known. Clipping to the container is proven by a real
+     * dump on API 28 only (test fixture norn512/android-clipped-row.xml); any other level is labelled
+     * clipped(unproven) so the line is not read as evidence.
      */
-    fun describe(root: TreeNode, target: TreeNode?, targetBounds: Bounds?, threshold: Double, width: Int, height: Int): String {
+    fun describe(
+        root: TreeNode, target: TreeNode?, targetBounds: Bounds?, threshold: Double, width: Int, height: Int,
+        decision: Decision? = null, android: Boolean = false, heights: MutableMap<String, Int> = mutableMapOf(),
+        androidApi: Int? = null,
+    ): String {
         val container = ScrollEnd.scrollContainer(root)?.toUiElementOrNull()?.bounds
-        val sb = StringBuilder()
-        sb.append(if (container != null) "container=${fmt(container)}" else "container=none")
-        if (target == null || targetBounds == null) {
-            sb.append(" partial=none overlaps=none")
-            return sb.toString()
+        val sb = StringBuilder(if (container != null) "container=${fmt(container)}" else "container=none")
+        if (decision != null) {
+            sb.append(" decided=${pct(decision.decided)} (raw=${pct(decision.raw)}, fixed-clear=${decision.fixedClear?.let { pct(it) } ?: "n/a"})")
         }
-        // After a swipe the target moved: re-find it in this read by its id + text (unique), else say the bounds are stale.
+        if (target == null || targetBounds == null) return sb.append(" partial=none overlaps=none").toString()
+
+        // After a swipe the target moved: re-find it in this read.
         var path = pathTo(root, target, targetBounds)
-        var tb: Bounds = targetBounds
+        var tb = targetBounds
         var stale = ""
         if (path == null) {
-            val key = target.attributes["resource-id"].orEmpty() to target.attributes["text"].orEmpty()
-            val hits = if (key.first.isBlank() && key.second.isBlank()) emptyList() else root.aggregate().filter {
-                (it.attributes["resource-id"].orEmpty() to it.attributes["text"].orEmpty()) == key && it.toUiElementOrNull() != null
-            }
-            if (hits.size == 1) {
-                tb = hits[0].toUiElementOrNull()!!.bounds
-                path = pathTo(root, hits[0], tb)
+            val hit = refind(root, target)
+            if (hit != null) {
+                tb = hit.toUiElementOrNull()!!.bounds
+                path = pathTo(root, hit, tb)
             } else stale = " (pre-swipe, not re-found)"
         }
-        val targetBounds = tb
         val basisName = if (container != null) "container" else "window"
-        val basis = container ?: Bounds(0, 0, width, height)
-        val fraction = fraction(targetBounds, basis)
-        val pct = "%.0f".format(fraction * 100)
-        if (fraction < threshold) sb.append(" partial=${fmt(targetBounds)} visible=$pct% basis=$basisName$stale")
-        else sb.append(" partial=none target=${fmt(targetBounds)} visible=$pct% basis=$basisName$stale")
+        var geom = fraction(tb, container ?: Bounds(0, 0, width, height))
+        var clip = ""
+        var geomText = pct(geom)
+        if (android) {
+            val clipped = if (androidApi == 28) "clipped" else "clipped(unproven)"
+            val key = key(target)
+            val max = maxOf(heights[key] ?: 0, tb.height)
+            heights[key] = max
+            val flush = container != null && (tb.y == container.y || tb.y + tb.height == container.y + container.height)
+            if (stale.isEmpty() && tb.height < max) {
+                geom = tb.height.toDouble() / max
+                geomText = pct(geom)
+                clip = " bounds=$clipped height=${tb.height}/$max"
+            } else if (stale.isEmpty() && flush) {
+                // flush with the container edge, no taller height seen: may be cut, the fraction is unknown
+                geomText = "unknown"
+                clip = " bounds=$clipped(edge) height=${tb.height}/?"
+            } else clip = " bounds=unclipped"
+        }
+        val what = when {
+            geomText == "unknown" -> "partial=unknown target=${fmt(tb)}"
+            geom < threshold -> "partial=${fmt(tb)}"
+            else -> "partial=none target=${fmt(tb)}"
+        }
+        sb.append(" $what geom=$geomText basis=$basisName$clip$stale")
 
-        val excluded: Set<TreeNode> = if (path != null) {
-            (path + path.last().children.flatMap { it.aggregate() }).toSet()
-        } else emptySet()
+        // path known: the target's ancestors and descendants. Unknown: the container and its own ancestors only
+        // (they hold the target's list); anything else that holds the target is listed, tagged presumed-ancestor,
+        // so a full-screen scrim is never silently dropped.
+        val excluded: Set<TreeNode> = path?.let { (it + it.last().children.flatMap { c -> c.aggregate() }).toSet() }
+            ?: ScrollEnd.scrollContainer(root)?.let { c -> pathTo(root, c, c.toUiElementOrNull()!!.bounds)?.toSet() } ?: emptySet()
         val overlaps = root.aggregate().drop(1).mapNotNull { n ->
             if (n in excluded) return@mapNotNull null
             val b = n.toUiElementOrNull()?.bounds ?: return@mapNotNull null
-            if (path == null && (contains(b, targetBounds) || contains(targetBounds, b))) return@mapNotNull null
-            if (intersectArea(b, targetBounds) <= 0L) return@mapNotNull null
-            "${label(n)} ${fmt(b)}"
+            if (intersectArea(b, tb) <= 0L) return@mapNotNull null
+            var tag = ""
+            if (path == null) {
+                if (contains(b, tb)) tag = " presumed-ancestor" else if (contains(tb, b)) tag = " presumed-descendant"
+            }
+            "${label(n)} ${fmt(b)}$tag"
         }
         if (overlaps.isEmpty()) sb.append(" overlaps=none")
         else {
@@ -75,6 +108,22 @@ object ProgressBounds {
         if (area <= 0L) return 0.0
         return intersectArea(target, basis).toDouble() / area
     }
+
+    /** id + text when unique; else id alone when exactly one node has it; else null (stale). */
+    private fun refind(root: TreeNode, target: TreeNode): TreeNode? {
+        val id = target.attributes["resource-id"].orEmpty()
+        val text = target.attributes["text"].orEmpty()
+        val all = root.aggregate().filter { it.toUiElementOrNull() != null }
+        if (id.isNotBlank() || text.isNotBlank()) {
+            all.filter { it.attributes["resource-id"].orEmpty() == id && it.attributes["text"].orEmpty() == text }
+                .singleOrNull()?.let { return it }
+        }
+        if (id.isNotBlank()) return all.filter { it.attributes["resource-id"] == id }.singleOrNull()
+        return null
+    }
+
+    internal fun key(n: TreeNode) = "${n.attributes["resource-id"].orEmpty()}|${n.attributes["text"].orEmpty()}|${n.attributes["class"].orEmpty()}"
+    private fun pct(f: Double) = "%.0f%%".format(f * 100)
 
     private fun label(n: TreeNode): String {
         val a = n.attributes

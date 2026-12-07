@@ -65,7 +65,7 @@ class ProgressBoundedScrollTest {
         ),
     )
 
-    private fun run(driver: Pages, command: Command): Pair<Boolean, Throwable?> {
+    private fun run(driver: Pages, command: Command, sink: ((String) -> Unit)? = null): Pair<Boolean, Throwable?> {
         var failure: Throwable? = null
         val orchestra = Orchestra(
             Maestro(driver),
@@ -74,6 +74,7 @@ class ProgressBoundedScrollTest {
             jsEngineFactory = { RhinoJsEngine(platform = "android") },
             onCommandFailed = { _, _, e -> failure = e; Orchestra.ErrorResolution.FAIL },
         )
+        orchestra.progressLogSink = sink
         return runBlocking { orchestra.runFlow(listOf(MaestroCommand(command))) } to failure
     }
 
@@ -308,5 +309,21 @@ class ProgressBoundedScrollTest {
             .mapNotNull { it.scrollUntilVisible }.single()
         assertThat(cmd.progressBounded).isFalse()
         assertThat(cmd.timeout).isEqualTo(ScrollUntilVisibleCommand.DEFAULT_TIMEOUT_IN_MILLIS)
+    }
+
+    @Test
+    fun `norn#512 - the hook logs once before the first swipe and once per swipe, with the value the loop decided on`() {
+        val lines = mutableListOf<String>()
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            behindTabBar("a" to 300, "b" to 600),
+            behindTabBar("a" to 100, "b" to 400, "target" to 1640),
+            behindTabBar("a" to -300, "b" to 0, "target" to 1200),
+        ))
+        val (ok, _) = run(driver, search("target")) { lines += it }
+        assertThat(ok).isTrue()
+        assertThat(lines.filter { it.startsWith("Progress (norn#493) before first swipe UP: container=none") }).hasSize(1)
+        assertThat(lines.filter { it.startsWith("Progress (norn#493) swipe ") }).hasSize(2)
+        // swipe 2 started from the target under the tab bar: on screen 100%, clear of the tab bar 55%; the loop used 55%
+        assertThat(lines.last()).contains("decided=55% (raw=100%, fixed-clear=55%)")
     }
 }
