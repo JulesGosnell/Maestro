@@ -324,6 +324,6 @@ class ProgressBoundedScrollTest {
         assertThat(lines.filter { it.startsWith("Progress (norn#493) before first swipe UP: container=none") }).hasSize(1)
         assertThat(lines.filter { it.startsWith("Progress (norn#493) swipe ") }).hasSize(2)
         // swipe 2 started from the target under the tab bar: on screen 100%, clear of the tab bar 55%; the loop used 55%
-        assertThat(lines.last()).contains("decided=55% (raw=100%, fixed-clear=55%)")
+        assertThat(lines.last()).contains("decided(pre-swipe)=55% (raw=100%, fixed-clear=55%)")
     }
 }

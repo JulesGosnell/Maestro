@@ -52,6 +52,9 @@ class ProgressBoundsTest {
         val line = ProgressBounds.describe(root(), header, Bounds(0, 700, 1080, 100), 1.0, 1080, 2000,
             decision = ProgressBounds.Decision(raw = 1.0, fixedClear = 0.4, decided = 0.4))
         assertThat(line).contains("container=[0,200][1080,760] decided=40% (raw=100%, fixed-clear=40%) partial=[0,700][1080,800] geom=60%")
+        val after = ProgressBounds.describe(root(), header, Bounds(0, 700, 1080, 100), 1.0, 1080, 2000,
+            decision = ProgressBounds.Decision(raw = 1.0, fixedClear = 0.4, decided = 0.4), preSwipe = true)
+        assertThat(after).contains(" decided(pre-swipe)=40% (raw=100%, fixed-clear=40%)")
     }
 
     @Test

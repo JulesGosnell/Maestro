@@ -874,6 +874,11 @@ class Orchestra(
             logger.info("Visibility (norn#506 fixed elements): ${"%.0f".format(d.raw * 100)}% on screen, ${"%.0f".format(clear * 100)}% clear of what stays put while the list scrolls: $covers; target ${element.bounds}")
             return clear
         }
+        /**
+         * norn#512 (2): per target, the tallest height seen, for Android clipping. Keyed by id|text|class, so
+         * rows that share a resource-id (recycler rows) can learn a max height from a different, taller row and
+         * report false clipping. Fine for unique headers such as visit-task-count.
+         */
         val heights = mutableMapOf<String, Int>()
 
         while (true) {
@@ -894,9 +899,9 @@ class Orchestra(
 
             val before = maestro.viewHierarchy().root
             // norn#512 (2): bounds evidence, once before the first swipe; after each swipe on the Progress line
-            fun bounds(root: TreeNode) = ProgressBounds.describe(root, found?.treeNode, found?.bounds,
+            fun bounds(root: TreeNode, preSwipe: Boolean = false) = ProgressBounds.describe(root, found?.treeNode, found?.bounds,
                 command.visibilityPercentageNormalized, deviceInfo.widthGrid, deviceInfo.heightGrid,
-                decision, deviceInfo.platform == Platform.ANDROID, heights)
+                decision, deviceInfo.platform == Platform.ANDROID, heights, preSwipe = preSwipe)
             if (swipes == 0) progressLog("Progress (norn#493) before first swipe $direction: ${bounds(before)}")
             val beforeSig = ScrollEnd.signature(before)
             maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
@@ -915,7 +920,7 @@ class Orchestra(
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
 
             if (ScrollEnd.signature(after) != beforeSig) {
-                progressLog("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after)}")
+                progressLog("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after, preSwipe = true)}")
                 // iOS only (artha batch-1205a): Android reports bounds already clipped to the scroll container, so
                 // nothing outside it can overlap a row; and its read includes the page BEHIND a sheet, which stays put
                 // while the sheet scrolls and was learned as "fixed", covering the sheet's own fields (12 false reds).

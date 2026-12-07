@@ -29,16 +29,18 @@ object ProgressBounds {
      * @param androidApi the device API level when known. Clipping to the container is proven by a real
      * dump on API 28 only (test fixture norn512/android-clipped-row.xml); any other level is labelled
      * clipped(unproven) so the line is not read as evidence.
+     * @param preSwipe the line is logged after a swipe: [decision] was made on the read before it, and says so
      */
     fun describe(
         root: TreeNode, target: TreeNode?, targetBounds: Bounds?, threshold: Double, width: Int, height: Int,
         decision: Decision? = null, android: Boolean = false, heights: MutableMap<String, Int> = mutableMapOf(),
         androidApi: Int? = null,
+        preSwipe: Boolean = false,
     ): String {
         val container = ScrollEnd.scrollContainer(root)?.toUiElementOrNull()?.bounds
         val sb = StringBuilder(if (container != null) "container=${fmt(container)}" else "container=none")
         if (decision != null) {
-            sb.append(" decided=${pct(decision.decided)} (raw=${pct(decision.raw)}, fixed-clear=${decision.fixedClear?.let { pct(it) } ?: "n/a"})")
+            sb.append(" ${if (preSwipe) "decided(pre-swipe)" else "decided"}=${pct(decision.decided)} (raw=${pct(decision.raw)}, fixed-clear=${decision.fixedClear?.let { pct(it) } ?: "n/a"})")
         }
         if (target == null || targetBounds == null) return sb.append(" partial=none overlaps=none").toString()
 
