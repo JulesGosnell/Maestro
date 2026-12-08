@@ -18,11 +18,13 @@ import java.time.Duration
  * are never guessed: a wrong id cuts another device. Absent => the step FAILS.
  *
  * norn#518: a 503 whose JSON body has error="draining" means that member is
- * shutting down and asks us to use another member (smithr#1132). The same POST
- * then goes to each other member of SMITHR_MEMBERS (comma-separated base URLs;
- * default DEFAULT_MEMBERS), at most once each, no sleep, same timeouts. Every
- * other answer, a non-draining 503 included, stays final. smithr publishes no
- * member list to clients, so the list is configured, not discovered.
+ * shutting down and asks us to use another member (smithr#1132). smithr names
+ * the other live members in that 503 (body "members", or the X-Smithr-Members
+ * header when the body will not parse; smithr#1759). The same POST goes to the
+ * granter, then to each member the 503s name, then to SMITHR_MEMBERS (optional,
+ * comma-separated base URLs): at most once each, no sleep, same timeouts. Every
+ * other answer, a non-draining 503 included, stays final. No untried member
+ * known => the step FAILS listing every refusal.
  *
  * Success is ONLY verify.status == VERIFIED. UNVERIFIED, FAILED and any non-2xx
  * fail the step with the response body in the message.
@@ -34,7 +36,6 @@ object SmithrNetworkCut {
     const val LEASE_ID_ENV = "SMITHR_LEASE_ID"
     const val GRANTER_URL_ENV = "SMITHR_GRANTER_URL"
     const val MEMBERS_ENV = "SMITHR_MEMBERS"
-    const val DEFAULT_MEMBERS = "http://192.168.0.201:7070,http://192.168.0.202:7070,http://192.168.0.203:7070"
 
     /** What THIS process last set and smithr VERIFIED. true = offline. */
     @Volatile
@@ -60,11 +61,22 @@ object SmithrNetworkCut {
         if (granter.isEmpty()) {
             throw SmithrNetworkCutException("setAirplaneMode: no smithr control-plane URL injected ($GRANTER_URL_ENV unset)")
         }
-        val members = (env(MEMBERS_ENV)?.takeIf { it.isNotBlank() } ?: DEFAULT_MEMBERS)
-            .split(',').map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }
-        val order = (listOf(granter) + members).distinct()
+        fun norm(u: String) = u.trim().trimEnd('/')
+        val envRaw = env(MEMBERS_ENV)?.takeIf { it.isNotBlank() }
+        val envMembers = envRaw?.split(',')?.map(::norm)?.filter { it.isNotEmpty() }.orEmpty()
+        val named = ArrayDeque(listOf(granter))
+        val seen = mutableSetOf<String>()
         val refusals = mutableListOf<String>()
-        for (member in order) {
+        fun next(): String? =
+            generateSequence { named.removeFirstOrNull() }.firstOrNull { it !in seen }
+                ?: envMembers.firstOrNull { it !in seen }
+        while (true) {
+            val member = next() ?: throw SmithrNetworkCutException(
+                "setAirplaneMode($state): no other smithr member is known (the draining 503s named no untried " +
+                    "member and SMITHR_MEMBERS is ${if (envRaw == null) "unset" else "exhausted: $envRaw"}); " +
+                    "${refusals.size} member(s) refused:\n  " + refusals.joinToString("\n  ")
+            )
+            seen += member
             val url = "$member/api/leases/$leaseId/network"
             val response = try {
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build().send(
@@ -79,10 +91,17 @@ object SmithrNetworkCut {
                 throw SmithrNetworkCutException("setAirplaneMode($state): POST $url failed: ${e.message}", e)
             }
             val body = response.body().orEmpty()
-            val tree = runCatching { ObjectMapper().readTree(body) }.getOrNull()
-            if (response.statusCode() == 503 && tree?.path("error")?.asText("") == "draining") {
+            val tree = runCatching { ObjectMapper().readTree(body) }.getOrNull()?.takeIf { it.isObject }
+            val draining = response.statusCode() == 503 && (
+                tree?.path("error")?.asText("") == "draining" ||
+                    (tree == null && response.headers().firstValue("X-Smithr-Draining").isPresent)
+                )
+            if (draining) {
                 refusals += "$member -> HTTP 503 draining: $body"
-                log("[smithr] setAirplaneMode($state): $member is draining (HTTP 503); trying the next member")
+                val more = tree?.path("members")?.takeIf { it.isArray }?.map { it.asText("") }
+                    ?: response.headers().firstValue("X-Smithr-Members").orElse("").split(',')
+                named.addAll(more.map(::norm).filter { it.isNotEmpty() })
+                log("[smithr] setAirplaneMode($state): $member is draining (HTTP 503); trying another member")
                 continue
             }
             val verify = tree?.path("verify")?.path("status")?.asText("").orEmpty()
@@ -93,14 +112,7 @@ object SmithrNetworkCut {
                 )
             }
             log("[smithr] setAirplaneMode($state): answered by $member (HTTP ${response.statusCode()}, VERIFIED)")
-            refusals.clear()
             break
-        }
-        if (refusals.isNotEmpty()) {
-            throw SmithrNetworkCutException(
-                "setAirplaneMode($state): every smithr member is draining (${refusals.size} tried):\n  " +
-                    refusals.joinToString("\n  ")
-            )
         }
         offline = airplaneOn
         if (airplaneOn && !hookInstalled) {

@@ -159,15 +159,97 @@ class SmithrNetworkCutTest {
     private val hits = mutableListOf<String>()
 
     /** A fake member answering [status]/[body]; returns its base URL. */
-    private fun member(name: String, status: Int, body: String): String {
+    private fun member(name: String, status: Int, body: String): String = member(name, status) { body }
+
+    /** A fake member whose body (and headers) are computed per request, so it can name members started later. */
+    private fun member(
+        name: String, status: Int,
+        headers: () -> Map<String, String> = { emptyMap() }, body: () -> String,
+    ): String {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         s.createContext("/") { ex ->
             ex.requestBody.readBytes(); hits += name
-            val b = body.toByteArray()
+            headers().forEach { (k, v) -> ex.responseHeaders.add(k, v) }
+            val b = body().toByteArray()
             ex.sendResponseHeaders(status, b.size.toLong()); ex.responseBody.use { it.write(b) }
         }
         s.start(); extra += s
         return "http://127.0.0.1:${s.address.port}"
+    }
+
+    private fun drainingNaming(vararg members: String) =
+        """{"error":"draining","message":"Retry on another member","members":[${members.joinToString(",") { "\"$it\"" }}]}"""
+
+    /** granter only, SMITHR_MEMBERS unset unless [envMembers] given. */
+    private fun withGranter(granter: String, envMembers: String? = null, block: () -> Unit) {
+        envMap["SMITHR_GRANTER_URL"] = granter
+        if (envMembers != null) envMap["SMITHR_MEMBERS"] = envMembers else envMap.remove("SMITHR_MEMBERS")
+        try { block() } finally {
+            envMap["SMITHR_GRANTER_URL"] = "http://127.0.0.1:${server.address.port}/"
+            envMap.remove("SMITHR_MEMBERS")
+            extra.forEach { it.stop(0) }; extra.clear()
+        }
+    }
+
+    @Test
+    fun `members from the draining body - peer OK succeeds`() {
+        var b = ""
+        val a = member("a", 503) { drainingNaming("$b/") }
+        b = member("b", 200, OK)
+        withGranter(a) {
+            SmithrNetworkCut.set(true)
+            assertThat(hits).containsExactly("a", "b").inOrder()
+            assertThat(SmithrNetworkCut.offline).isTrue()
+        }
+    }
+
+    @Test
+    fun `empty members and no SMITHR_MEMBERS FAILS loudly - no other member known`() {
+        val a = member("a", 503, drainingNaming())
+        withGranter(a) {
+            val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(e.message).contains("no other smithr member is known")
+            assertThat(e.message).contains("SMITHR_MEMBERS is unset")
+            assertThat(e.message).contains("$a -> HTTP 503 draining")
+            assertThat(hits).containsExactly("a")
+        }
+    }
+
+    @Test
+    fun `two members draining and naming each other - each called once then FAIL`() {
+        var b = ""
+        lateinit var a: String
+        a = member("a", 503) { drainingNaming(b) }
+        b = member("b", 503) { drainingNaming(a) }
+        withGranter(a) {
+            val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(hits).containsExactly("a", "b").inOrder()
+            assertThat(e.message).contains("$a -> HTTP 503 draining")
+            assertThat(e.message).contains("$b -> HTTP 503 draining")
+        }
+    }
+
+    @Test
+    fun `members from X-Smithr-Members header when the body will not parse`() {
+        var b = ""
+        val a = member("a", 503, { mapOf("X-Smithr-Draining" to "1", "X-Smithr-Members" to "$b/, $b") }) { "<html>draining</html>" }
+        b = member("b", 200, OK)
+        withGranter(a) {
+            SmithrNetworkCut.set(true)
+            assertThat(hits).containsExactly("a", "b").inOrder()
+        }
+    }
+
+    @Test
+    fun `SMITHR_MEMBERS is tried after the body's members`() {
+        var b = ""
+        val a = member("a", 503) { drainingNaming(b) }
+        b = member("b", 503, drainingNaming())
+        val c = member("c", 200, OK)
+        withGranter(a, envMembers = "$c,$a") {
+            SmithrNetworkCut.set(true)
+            assertThat(hits).containsExactly("a", "b", "c").inOrder()
+        }
     }
 
     private fun withMembers(granter: String, vararg others: String, block: () -> Unit) {
@@ -200,7 +282,7 @@ class SmithrNetworkCutTest {
         val a = member("a", 503, DRAINING); val b = member("b", 503, DRAINING); val c = member("c", 503, DRAINING)
         withMembers(a, b, c) {
             val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
-            assertThat(e.message).contains("every smithr member is draining (3 tried)")
+            assertThat(e.message).contains("no other smithr member is known")
             listOf(a, b, c).forEach { assertThat(e.message).contains("$it -> HTTP 503 draining") }
             assertThat(SmithrNetworkCut.offline).isFalse()
         }
