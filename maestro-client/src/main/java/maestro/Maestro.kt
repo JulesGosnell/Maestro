@@ -783,6 +783,9 @@ class Maestro(
 
     // smithr: airplane mode IS the lease's per-lease network cut (smithr#974), on
     // every platform — iOS simulators included, where upstream is a no-op.
+    /** norn#514: failure-path diagnostic only; see [Driver.foregroundApp]. */
+    fun foregroundApp(): ForegroundInfo? = driver.foregroundApp()
+
     fun isAirplaneModeEnabled(): Boolean {
         return SmithrNetworkCut.offline
     }

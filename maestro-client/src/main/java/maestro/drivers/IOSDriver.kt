@@ -25,6 +25,7 @@ import hierarchy.AXElement
 import ios.IOSDeviceErrors
 import maestro.Capability
 import maestro.DeviceInfo
+import maestro.ForegroundInfo
 import maestro.device.DeviceOrientation
 import maestro.Driver
 import maestro.Filters
@@ -642,6 +643,10 @@ class IOSDriver(
             LOGGER.info("[Done] Adding media files")
         }
     }
+
+    /** norn#514: bundle id only; iOS has no activity or input-focus window to report. */
+    override fun foregroundApp(): ForegroundInfo? =
+        iosDevice.foregroundAppId()?.let { ForegroundInfo(packageName = it) }
 
     override fun isAirplaneModeEnabled(): Boolean {
         LOGGER.warn("Airplane mode is not available on iOS simulators")

@@ -36,6 +36,12 @@ interface IOSDevice : AutoCloseable {
 
     fun deviceInfo(): DeviceInfo
 
+    /**
+     * norn#514: the foreground app's bundle id via the runner's existing runningApp route (the runner
+     * answers com.apple.springboard when none of the installed apps is foreground). Null: not exposed.
+     */
+    fun foregroundAppId(): String? = null
+
     fun viewHierarchy(excludeKeyboardElements: Boolean): ViewHierarchy
 
     /** smithr#1184: the near-side lookups the device answers; null when it answers none. */

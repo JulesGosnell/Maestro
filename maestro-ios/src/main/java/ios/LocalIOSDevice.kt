@@ -37,6 +37,8 @@ class LocalIOSDevice(
         return xcTestDevice.deviceInfo()
     }
 
+    override fun foregroundAppId(): String? = xcTestDevice.foregroundAppId()
+
     override fun nearSideCapabilities(): NearSideCapabilities? {
         return xcTestDevice.nearSideCapabilities()
     }

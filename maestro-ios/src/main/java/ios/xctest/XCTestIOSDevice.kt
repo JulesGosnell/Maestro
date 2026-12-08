@@ -233,6 +233,8 @@ class XCTestIOSDevice(
         execute { client.eraseText(charactersToErase, appIds = emptySet()) }
     }
 
+    override fun foregroundAppId(): String = activeAppId()
+
     private fun activeAppId(): String {
         return execute {
             val appIds = getInstalledApps()

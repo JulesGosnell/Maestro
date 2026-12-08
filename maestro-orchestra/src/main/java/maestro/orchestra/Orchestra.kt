@@ -77,6 +77,11 @@ import java.nio.file.Paths
 import java.util.logging.Filter
 import kotlin.coroutines.coroutineContext
 import java.time.LocalDateTime
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.time.format.DateTimeFormatter
 import javax.imageio.ImageIO
 
@@ -154,6 +159,8 @@ class Orchestra(
             httpClient?.let { GraalJsEngine(it, platform) } ?: GraalJsEngine(platform = platform)
         }
     },
+    // norn#514: bound on the failure-path foreground read
+    private val foregroundReadTimeoutMs: Long = 5_000L,
 ) {
 
     private lateinit var jsEngine: JsEngine
@@ -371,7 +378,7 @@ class Orchestra(
                 )
             }
 
-            is TapWhenReadyCommand -> tapWhenReady(command, config?.appId)
+            is TapWhenReadyCommand -> withForegroundOnFailure(config?.appId) { tapWhenReady(command, config?.appId) }
             is TapOnPointCommand -> tapOnPoint(command, command.retryIfNoChange ?: false)
             is TapOnPointV2Command -> tapOnPointV2Command(command)
             is BackPressCommand -> backPressCommand()
@@ -379,12 +386,12 @@ class Orchestra(
             is ScrollCommand -> scrollVerticalCommand()
             is CopyTextFromCommand -> copyTextFromCommand(command)
             is SetClipboardCommand -> setClipboardCommand(command)
-            is ScrollUntilVisibleCommand -> scrollUntilVisible(command)
+            is ScrollUntilVisibleCommand -> withForegroundOnFailure(config?.appId) { scrollUntilVisible(command) }
             is PasteTextCommand -> pasteText()
             is SwipeCommand -> swipeCommand(command)
-            is AssertCommand -> assertCommand(command)
+            is AssertCommand -> withForegroundOnFailure(config?.appId) { assertCommand(command) }
             is AssertScreenshotCommand -> assertScreenshotCommand(command)
-            is AssertConditionCommand -> assertConditionCommand(command)
+            is AssertConditionCommand -> withForegroundOnFailure(config?.appId) { assertConditionCommand(command) }
             is AssertNoDefectsWithAICommand -> assertNoDefectsWithAICommand(command, maestroCommand)
             is AssertWithAICommand -> assertWithAICommand(command, maestroCommand)
             is ExtractTextWithAICommand -> extractTextWithAICommand(command, maestroCommand)
@@ -451,6 +458,63 @@ class Orchestra(
     private fun addMediaCommand(mediaPaths: List<String>): Boolean {
         maestro.addMedia(mediaPaths)
         return true
+    }
+
+    /**
+     * norn#514: on FAILURE ONLY, name who owns the screen. The green path makes no extra device call.
+     * The read is bounded; on timeout or error the field says UNKNOWN(...) and is never omitted.
+     */
+    private inline fun <T> withForegroundOnFailure(appId: String?, block: () -> T): T = try {
+        block()
+    } catch (e: MaestroException.AssertionFailure) {
+        val message = "${e.message} | ${foregroundField(appId)}"
+        val enriched = if (e is MaestroException.ElementNotFound) {
+            MaestroException.ElementNotFound(message, e.hierarchyRoot, e.debugMessage, e.cause)
+        } else {
+            MaestroException.AssertionFailure(message, e.hierarchyRoot, e.debugMessage, e.cause)
+        }
+        enriched.stackTrace = e.stackTrace
+        throw enriched
+    }
+
+    internal fun foregroundField(appId: String?): String {
+        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "norn-514-foreground").apply { isDaemon = true } }
+        val info = try {
+            executor.submit(Callable { maestro.foregroundApp() }).let { future ->
+                try {
+                    future.get(foregroundReadTimeoutMs, TimeUnit.MILLISECONDS)
+                } catch (_: TimeoutException) {
+                    future.cancel(true)
+                    val bound = if (foregroundReadTimeoutMs % 1000 == 0L) "${foregroundReadTimeoutMs / 1000}s" else "${foregroundReadTimeoutMs}ms"
+                    return "foreground=UNKNOWN(timeout $bound)"
+                }
+            }
+        } catch (e: ExecutionException) {
+            val cause = e.cause ?: e
+            val reason = listOfNotNull(cause.javaClass.simpleName, cause.message).joinToString(": ")
+                .replace(Regex("\\s+"), " ").take(120)
+            return "foreground=UNKNOWN(error: $reason)"
+        } finally {
+            executor.shutdown()
+        }
+        if (info == null) {
+            val platform = runCatching { maestro.cachedDeviceInfo.platform.toString().lowercase() }.getOrDefault("driver")
+            return "foreground=UNKNOWN($platform: not exposed)"
+        }
+        val pkg = info.packageName
+        val activity = info.activity
+        val owner = when {
+            pkg == null -> "UNKNOWN(no resumed activity)"
+            activity == null -> pkg
+            else -> "$pkg/${activity.removePrefix("$pkg/")}"
+        }
+        val field = buildString {
+            append("foreground=").append(owner)
+            info.focus?.let { append(" focus=").append(it) }
+        }
+        return if (appId != null && pkg != null && pkg != appId) {
+            "$field; foreground is $pkg, not the app under test $appId"
+        } else field
     }
 
     private fun assertConditionCommand(command: AssertConditionCommand): Boolean {

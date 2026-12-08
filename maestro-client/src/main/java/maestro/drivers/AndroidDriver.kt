@@ -1365,6 +1365,10 @@ class AndroidDriver(
         }
     }
 
+    /** norn#514: ONE adb round trip; grep's exit code is ignored (no match is an empty answer). */
+    override fun foregroundApp(): ForegroundInfo? =
+        parseForeground(dadb.shell(FOREGROUND_COMMAND).output)
+
     private fun shell(command: String): String {
         val response: AdbShellResponse = try {
             dadb.shell(command)
@@ -1439,6 +1443,22 @@ class AndroidDriver(
 
 
     companion object {
+
+        /** norn#514: resumed activity (who owns the screen) and focused window (who takes input). */
+        internal const val FOREGROUND_COMMAND =
+            "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' ; " +
+                "dumpsys window | grep -E 'mCurrentFocus'"
+
+        private val RESUMED = Regex("""(?:mResumedActivity|topResumedActivity)[:=]\s*ActivityRecord\{\S+ \S+ ([^\s/}]+)/([^\s}]+)""")
+        private val FOCUS = Regex("""mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}""")
+
+        internal fun parseForeground(output: String): ForegroundInfo {
+            val resumed = RESUMED.find(output)
+            val pkg = resumed?.groupValues?.get(1)
+            val activity = resumed?.groupValues?.get(2)?.let { if (it.startsWith(".")) "$pkg$it" else it }
+            val focus = FOCUS.find(output)?.groupValues?.get(1)?.trim()
+            return ForegroundInfo(packageName = pkg, activity = activity, focus = focus)
+        }
 
         private const val SERVER_LAUNCH_TIMEOUT_MS = 15000L
         private const val MAESTRO_DRIVER_STARTUP_TIMEOUT = "MAESTRO_DRIVER_STARTUP_TIMEOUT"

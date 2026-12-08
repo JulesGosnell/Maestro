@@ -118,4 +118,21 @@ interface Driver {
         return listOf()
     }
 
+    /**
+     * norn#514: who owns the screen, read ONLY when a command has already failed. Null means the
+     * driver does not expose it. Callers bound the read; implementations may block.
+     */
+    fun foregroundApp(): ForegroundInfo? = null
+
 }
+
+/**
+ * norn#514: [packageName] is the app that owns the screen (Android mResumedActivity / iOS foreground
+ * bundle id), [activity] its activity, [focus] the window taking input (Android mCurrentFocus, which
+ * can be the IME, the shade or a system dialog).
+ */
+data class ForegroundInfo(
+    val packageName: String?,
+    val activity: String? = null,
+    val focus: String? = null,
+)
