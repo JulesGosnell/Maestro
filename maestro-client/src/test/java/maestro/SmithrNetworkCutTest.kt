@@ -151,6 +151,89 @@ class SmithrNetworkCutTest {
         assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
     }
 
+    // ── norn#518: follow the drain redirect (503 error=draining) ────────────
+
+    private val DRAINING = """{"error":"draining","message":"Retry on another member"}"""
+    private val OK = """{"network":"offline","verify":{"status":"VERIFIED"}}"""
+    private val extra = mutableListOf<HttpServer>()
+    private val hits = mutableListOf<String>()
+
+    /** A fake member answering [status]/[body]; returns its base URL. */
+    private fun member(name: String, status: Int, body: String): String {
+        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        s.createContext("/") { ex ->
+            ex.requestBody.readBytes(); hits += name
+            val b = body.toByteArray()
+            ex.sendResponseHeaders(status, b.size.toLong()); ex.responseBody.use { it.write(b) }
+        }
+        s.start(); extra += s
+        return "http://127.0.0.1:${s.address.port}"
+    }
+
+    private fun withMembers(granter: String, vararg others: String, block: () -> Unit) {
+        envMap["SMITHR_GRANTER_URL"] = granter
+        envMap["SMITHR_MEMBERS"] = (listOf(granter) + others).joinToString(",")
+        try { block() } finally {
+            envMap["SMITHR_GRANTER_URL"] = "http://127.0.0.1:${server.address.port}/"
+            envMap.remove("SMITHR_MEMBERS")
+            extra.forEach { it.stop(0) }; extra.clear()
+        }
+    }
+
+    @Test
+    fun `draining granter then OK on a peer succeeds and logs the peer`() {
+        val logs = mutableListOf<String>()
+        SmithrNetworkCut.log = { logs += it }
+        try {
+            val a = member("a", 503, DRAINING); val b = member("b", 200, OK)
+            withMembers(a, b) {
+                SmithrNetworkCut.set(true)
+                assertThat(hits).containsExactly("a", "b").inOrder()
+                assertThat(SmithrNetworkCut.offline).isTrue()
+                assertThat(logs.joinToString("\n")).contains("answered by $b")
+            }
+        } finally { SmithrNetworkCut.log = { System.err.println(it) } }
+    }
+
+    @Test
+    fun `all members draining FAILS naming every member and its answer`() {
+        val a = member("a", 503, DRAINING); val b = member("b", 503, DRAINING); val c = member("c", 503, DRAINING)
+        withMembers(a, b, c) {
+            val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(e.message).contains("every smithr member is draining (3 tried)")
+            listOf(a, b, c).forEach { assertThat(e.message).contains("$it -> HTTP 503 draining") }
+            assertThat(SmithrNetworkCut.offline).isFalse()
+        }
+    }
+
+    @Test
+    fun `non-draining 503 is final with zero further calls`() {
+        val a = member("a", 503, """{"error":"overloaded"}"""); val b = member("b", 200, OK)
+        withMembers(a, b) {
+            val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(e.message).contains("HTTP 503")
+            assertThat(hits).containsExactly("a")
+        }
+    }
+
+    @Test
+    fun `500 is final with zero further calls`() {
+        val a = member("a", 500, DRAINING); val b = member("b", 200, OK)
+        withMembers(a, b) {
+            assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(hits).containsExactly("a")
+        }
+    }
+
+    @Test
+    fun `no member is called twice even when listed twice`() {
+        val a = member("a", 503, DRAINING); val b = member("b", 503, DRAINING)
+        withMembers(a, b, "$a/", b) {
+            assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(hits).containsExactly("a", "b").inOrder()
+        }
+    }
+
     // ── Wiring through maestro.Maestro, both platforms' entry point ──────────
 
     private val driverCalls = mutableListOf<String>()
