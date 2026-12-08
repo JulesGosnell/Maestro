@@ -132,6 +132,23 @@ class ForegroundOnFailureTest {
     }
 
     @Test
+    fun `a timed-out read is interrupted, not left holding its thread`() {
+        val never = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        try {
+            val phone = phone {
+                try { never.await() } catch (e: InterruptedException) { interrupted.countDown(); throw e }
+                google
+            }
+            assertThat(run(phone, AssertConditionCommand(Condition(visible = missing)), timeoutMs = 200L))
+                .endsWith(" | foreground=UNKNOWN(timeout 200ms)")
+            assertThat(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+        } finally {
+            never.countDown()
+        }
+    }
+
+    @Test
     fun `a read that errors - UNKNOWN(error)`() {
         val phone = phone { throw IOException("adb: device offline") }
         assertThat(run(phone, AssertConditionCommand(Condition(visible = missing))))

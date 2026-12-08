@@ -495,7 +495,7 @@ class Orchestra(
                 .replace(Regex("\\s+"), " ").take(120)
             return "foreground=UNKNOWN(error: $reason)"
         } finally {
-            executor.shutdown()
+            executor.shutdownNow() // smithr: a stuck read must not keep its thread + adb stream
         }
         if (info == null) {
             val platform = runCatching { maestro.cachedDeviceInfo.platform.toString().lowercase() }.getOrDefault("driver")
