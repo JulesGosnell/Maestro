@@ -326,4 +326,27 @@ class ProgressBoundedScrollTest {
         // swipe 2 started from the target under the tab bar: on screen 100%, clear of the tab bar 55%; the loop used 55%
         assertThat(lines.last()).contains("decided(pre-swipe)=55% (raw=100%, fixed-clear=55%)")
     }
+
+    /** iOS-like sheet that does not scroll: a sibling row with the target drawn over it, and a status label. */
+    private fun sheet(target: Boolean, battery: Int) = TreeNode(
+        attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+        children = listOfNotNull(
+            TreeNode(attributes = mutableMapOf("text" to "Not charging", "bounds" to "[800,10][${800 + battery},60]")),
+            TreeNode(attributes = mutableMapOf("resource-id" to "med-item-prn", "bounds" to "[16,441][359,536]")),
+            if (target) TreeNode(attributes = mutableMapOf("resource-id" to "mar-prn-reason", "bounds" to "[49,438][326,516]")) else null,
+        ),
+    )
+
+    @Test
+    fun `norn#517 - a screen that does not scroll learns no covers, so a fully visible target over a sibling row passes`() {
+        // artha 48055469336: nothing scrolled, only a label resized; the sibling row was learned as fixed and the
+        // 100%-on-screen target scored 4%, then failed as "No movement"
+        val lines = mutableListOf<String>()
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(sheet(false, 200), sheet(true, 240)))
+        val (ok, e) = run(driver, search("mar-prn-reason")) { lines += it }
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+        assertThat(lines.filter { it.contains("norn#517") }).hasSize(1)
+    }
 }

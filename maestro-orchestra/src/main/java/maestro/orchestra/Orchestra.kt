@@ -990,7 +990,11 @@ class Orchestra(
                 // while the sheet scrolls and was learned as "fixed", covering the sheet's own fields (12 false reds).
                 if (deviceInfo.platform == Platform.IOS) {
                     lastScreen = after
-                    FixedElements.learn(before, after)?.let { fixed = it }
+                    // norn#517: evidence counts only from a swipe in which something MOVED; with none, raw visibility
+                    fixed = FixedElements.learn(before, after) ?: run {
+                        progressLog("Progress (norn#517) swipe $swipes $direction: fixed-clear ignored, the screen changed but nothing moved; using raw visibility")
+                        null
+                    }
                 }
                 continue
             }

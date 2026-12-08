@@ -18,12 +18,16 @@ internal object FixedElements {
 
     data class Fixed(val label: String, val bounds: Bounds)
 
-    /** The fixed elements across one swipe, or null when no labelled element moved. */
+    /**
+     * The fixed elements across one swipe, or null when no labelled element MOVED. Moved means translated:
+     * same size, new place. A resize (a status label whose text changed) is not movement (norn#517): on a
+     * screen that does not scroll everything stays put, and a sibling row would be learned as a cover.
+     */
     fun learn(before: TreeNode, after: TreeNode): List<Fixed>? {
         val was = unique(before)
         val now = unique(after)
         val common = now.keys.intersect(was.keys)
-        val moved = common.any { was[it] != now[it] }
+        val moved = common.any { moved(was[it]!!, now[it]!!) }
         if (!moved) return null
         return common.filter { was[it] == now[it] }.map { Fixed(it, now[it]!!) }
     }
@@ -83,6 +87,8 @@ internal object FixedElements {
         val counts = all.groupingBy { it.first }.eachCount()
         return all.filter { counts[it.first] == 1 }.toMap()
     }
+
+    private fun moved(a: Bounds, b: Bounds) = a.width == b.width && a.height == b.height && (a.x != b.x || a.y != b.y)
 
     private fun Bounds.area() = width.toLong() * height
 
