@@ -921,8 +921,8 @@ class Orchestra(
 
     /**
      * norn#515: a centring swipe travels only the target's SIGNED offset to the centre of its scroll container
-     * ([container]; the screen when there is none), capped at the normal step (40% of the screen axis, as
-     * [Driver.swipeWithFixedMoves]): a target past the centre gets a reverse swipe. The finger starts at that
+     * ([container]; the screen when there is none), capped at 40% of the container's length (of the screen
+     * axis when there is none): a target past the centre gets a reverse swipe. The finger starts at that
      * centre. null below [CENTRING_FLOOR] of the axis: a shorter swipe is under touch slop and lands as a TAP.
      * Only [direction]'s axis is used.
      */
@@ -933,11 +933,15 @@ class Orchestra(
         // the finger moves the content: to bring the target to the centre it travels centre - target
         val offset = if (vertical) cy - (target.bounds.y + target.bounds.height / 2) else cx - (target.bounds.x + target.bounds.width / 2)
         if (kotlin.math.abs(offset) < axis * CENTRING_FLOOR) return null
-        val cap = (axis * 0.4).toInt()
+        val cap = capFor(container, vertical, axis)
         val travel = offset.coerceIn(-cap, cap)
         val start = Point(cx, cy)
         return start to if (vertical) Point(cx, cy + travel) else Point(cx + travel, cy)
     }
+
+    /** smithr: the step cap is 40% of the CONTAINER's length when there is one; 40% of the screen axis would leave a short list. */
+    private fun capFor(container: Bounds?, vertical: Boolean, axis: Int): Int =
+        ((if (container == null) axis else if (vertical) container.height else container.width) * 0.4).toInt()
 
     private fun centreOf(container: Bounds?, width: Int, height: Int): Pair<Int, Int> =
         if (container == null) width / 2 to height / 2
@@ -960,7 +964,7 @@ class Orchestra(
         if (distance < axis * CENTRING_FLOOR) return null
         // a swipe UP/LEFT moves the finger towards lower coordinates
         val forward = if (direction == SwipeDirection.UP || direction == SwipeDirection.LEFT) -1 else 1
-        val travel = (if (leading) forward else -forward) * minOf(distance, (axis * 0.4).toInt())
+        val travel = (if (leading) forward else -forward) * minOf(distance, capFor(container, vertical, axis))
         val start = Point(cx, cy)
         return start to if (vertical) Point(cx, cy + travel) else Point(cx + travel, cy)
     }

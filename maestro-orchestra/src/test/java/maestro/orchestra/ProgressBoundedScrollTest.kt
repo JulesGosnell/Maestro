@@ -392,8 +392,8 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
-        // target centre 1600, the list's centre 950: the finger travels 650 up, not the full 768 step
-        assertThat(driver.travels).containsExactly(-650)
+        // target centre 1600, the list's centre 950: 650 to travel, capped at 40% of the 1500 px list = 600 (not the full 768)
+        assertThat(driver.travels).containsExactly(-600)
     }
 
     @Test
@@ -638,5 +638,19 @@ class ProgressBoundedScrollTest {
         val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
         assertThat(ok).isFalse()
         assertThat(e!!.message).contains("the edge nudge made id: card worse (Bounds(x=48, y=446, width=984, height=82) -> gone), nudging stopped (norn#526)")
+    }
+
+    @Test
+    fun `smithr - in a 500 px container on a 2400 px screen the nudge and the centring swipe are capped at 40% of the container`() {
+        // container [0,1000][1080,1500], centre 1250; a target clipped to its bottom edge [1450,1500], centre 1475
+        val container = maestro.Bounds(0, 1000, 1080, 500)
+        for ((start, end) in listOf(
+            orchestra().nudgeSwipe(element(1450, 1500), SwipeDirection.UP, leading = true, 1080, 2400, container)!!,
+            orchestra().centringSwipe(element(1450, 1500), SwipeDirection.UP, 1080, 2400, container)!!,
+        )) {
+            assertThat(start).isEqualTo(Point(540, 1250))
+            assertThat(end.y - start.y).isEqualTo(-200) // 40% of 500, not min(225, 40% of 2400)
+            assertThat(end.y).isIn(com.google.common.collect.Range.closed(1000, 1500)) // the finger stays on the list
+        }
     }
 }
