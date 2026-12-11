@@ -406,7 +406,7 @@ class ProgressBoundedScrollTest {
      * norn#526: Android clips node bounds to the scroll container. A pane [0,446][1080,1596] holds a card 381 high
      * whose top is at [cardTop]; the card is reported clipped to the pane. A swipe moves the content by the finger's travel.
      */
-    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE) : Driver by mock {
+    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE, val paneTop: Int = 446, val paneBottom: Int = 1596) : Driver by mock {
         var swipes = 0
         override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
         override fun capabilities() = emptyList<maestro.Capability>()
@@ -415,14 +415,14 @@ class ProgressBoundedScrollTest {
         override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
             move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
         override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
-        val wholeOnScreen get() = cardTop >= 446 && cardTop + 381 <= 1596
+        val wholeOnScreen get() = cardTop >= paneTop && cardTop + 381 <= paneBottom
         override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
             attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
             children = listOf(TreeNode(
-                attributes = mutableMapOf("bounds" to "[0,446][1080,1596]", "scrollable" to "true"),
+                attributes = mutableMapOf("bounds" to "[0,$paneTop][1080,$paneBottom]", "scrollable" to "true"),
                 children = listOf(
-                    TreeNode(attributes = mutableMapOf("resource-id" to "header", "bounds" to "[0,${maxOf(446, cardTop + 400)}][1080,${minOf(1596, cardTop + 500)}]")),
-                    TreeNode(attributes = mutableMapOf("resource-id" to "card", "bounds" to "[48,${maxOf(446, cardTop)}][1032,${minOf(1596, cardTop + 381)}]")),
+                    TreeNode(attributes = mutableMapOf("resource-id" to "header", "bounds" to "[0,${maxOf(paneTop, cardTop + 400)}][1080,${minOf(paneBottom, cardTop + 500)}]")),
+                    TreeNode(attributes = mutableMapOf("resource-id" to "card", "bounds" to "[48,${maxOf(paneTop, cardTop)}][1032,${minOf(paneBottom, cardTop + 381)}]")),
                 ),
             )),
         )
@@ -446,5 +446,27 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    private fun orchestra() = Orchestra(Maestro(Pages(mockk(relaxed = true), Platform.ANDROID, listOf(list(220, "a")))))
+    private fun element(y0: Int, y1: Int) = maestro.UiElement(TreeNode(), maestro.Bounds(48, y0, 984, y1 - y0))
+
+    @Test
+    fun `norn#515 review - a target past the centre gets a reverse swipe of its signed offset`() {
+        // scrolling DOWN swipes UP; the target's centre 600 is ABOVE the screen centre 960: the finger goes DOWN 360
+        val (start, end) = orchestra().centringSwipe(element(500, 700), SwipeDirection.UP, 1080, 1920)!!
+        assertThat(start).isEqualTo(Point(540, 960))
+        assertThat(end).isEqualTo(Point(540, 1320))
+    }
+
+    @Test
+    fun `norn#515 review - a centring offset below 5% of the axis sends no swipe (it would land as a tap)`() {
+        assertThat(orchestra().centringSwipe(element(900, 1000), SwipeDirection.UP, 1080, 1920)).isNull()
+        // end to end: a card flush with a pane edge 10 px from the centre is not nudged
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 1000 - 381, paneTop = 900, paneBottom = 1700)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(0)
     }
 }

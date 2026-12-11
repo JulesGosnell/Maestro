@@ -909,6 +909,9 @@ class Orchestra(
      */
     private val PROGRESS_CHANGE_BOUND_MS = 2000
 
+    /** norn#515: a centring offset under this fraction of the axis is not swiped (touch slop: it would be a tap). */
+    private val CENTRING_FLOOR = 0.05
+
     /** norn#512 (2): test hook; sees every Progress line the log gets. */
     internal var progressLogSink: ((String) -> Unit)? = null
     private fun progressLog(line: String) {
@@ -917,24 +920,24 @@ class Orchestra(
     }
 
     /**
-     * norn#515: a centring swipe travels only the target's offset to the screen centre, capped at the normal
-     * step (screen centre to 10% of the axis, as [Driver.swipeWithFixedMoves]). A full fixed swipe threw a
-     * visible card ~390 px from centre right off the screen.
+     * norn#515: a centring swipe travels only the target's SIGNED offset to the screen centre, capped at the
+     * normal step (screen centre to 10% of the axis, as [Driver.swipeWithFixedMoves]): a target past the centre
+     * gets a reverse swipe. A full fixed swipe threw a visible card ~390 px from centre right off the screen.
+     * null below [CENTRING_FLOOR] of the axis: a shorter swipe is under touch slop and lands as a TAP, so the
+     * target counts as centred. Only [direction]'s axis is used.
      */
-    internal fun centringSwipe(target: UiElement, direction: SwipeDirection, width: Int, height: Int): Pair<Point, Point> {
+    internal fun centringSwipe(target: UiElement, direction: SwipeDirection, width: Int, height: Int): Pair<Point, Point>? {
         val cx = width / 2
         val cy = height / 2
-        val tx = target.bounds.x + target.bounds.width / 2
-        val ty = target.bounds.y + target.bounds.height / 2
-        fun travel(offset: Int, axis: Int) = minOf(kotlin.math.abs(offset), (axis * 0.4).toInt())
+        val vertical = direction == SwipeDirection.UP || direction == SwipeDirection.DOWN
+        val axis = if (vertical) height else width
+        // the finger moves the content: to bring the target to the centre it travels centre - target
+        val offset = if (vertical) cy - (target.bounds.y + target.bounds.height / 2) else cx - (target.bounds.x + target.bounds.width / 2)
+        if (kotlin.math.abs(offset) < axis * CENTRING_FLOOR) return null
+        val cap = (axis * 0.4).toInt()
+        val travel = offset.coerceIn(-cap, cap)
         val start = Point(cx, cy)
-        val end = when (direction) {
-            SwipeDirection.UP -> Point(cx, cy - travel(ty - cy, height))
-            SwipeDirection.DOWN -> Point(cx, cy + travel(ty - cy, height))
-            SwipeDirection.LEFT -> Point(cx - travel(tx - cx, width), cy)
-            SwipeDirection.RIGHT -> Point(cx + travel(tx - cx, width), cy)
-        }
-        return start to end
+        return start to if (vertical) Point(cx, cy + travel) else Point(cx + travel, cy)
     }
 
     private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
@@ -990,12 +993,17 @@ class Orchestra(
                 seenAt = if (visibility > 0.1) found.bounds else null
                 clipped = deviceInfo.platform == Platform.ANDROID &&
                     ScrollEnd.touchesContainerLeadingEdge(maestro.viewHierarchy().root, found.treeNode, direction)
-                if (clipped && visibility > 0.1) {
+                val nudge = if (clipped && visibility > 0.1) centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid) else null
+                if (clipped && visibility > 0.1 && nudge == null) {
+                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's leading edge, but already centred: no nudge")
+                    clipped = false
+                }
+                if (nudge != null) {
                     progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's leading edge: possibly clipped, nudging towards the centre")
-                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
+                    centring = nudge
                 } else if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
-                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
+                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid) ?: return true
                 } else if (visibility >= command.visibilityPercentageNormalized) {
                     return true
                 }
