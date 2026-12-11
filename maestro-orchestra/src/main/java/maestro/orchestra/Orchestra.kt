@@ -975,6 +975,8 @@ class Orchestra(
         var trailingNudged = false
         // norn#515: the hierarchy read before and after the last swipe that changed the screen
         var lastSwipe: Pair<TreeNode, TreeNode>? = null
+        // norn#515: the last sighting that was lost, appended to a later failure
+        var lostNote = ""
 
         while (true) {
             val found = try {
@@ -983,22 +985,14 @@ class Orchestra(
                 null
             }
             val decision = found?.let { decide(it) }
-            // norn#515: a target seen on screen and gone after the next swipe was thrown past: overshoot, not an end or a stall
-            if (found == null && seenAt != null) {
-                // node counts of the reads either side of the losing swipe: a partial read shows as a drop (no re-read)
-                val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
-                // artha 48810766498: an infinite list paged in more content and moved a flush footer on. The LIST
-                // appended rows and the target was not thrown past an edge: forget the sighting, search on as normal.
-                // Not node count: a spinner, toast or keyboard adds nodes (smithr). Bounded: each clear needs NEW growth.
-                if (lastSwipe!!.let { (b, a) -> ScrollEnd.appended(b, a, seenAt!!, direction) }) {
-                    progressLog("Progress (norn#515) swipe $swipes $direction: target seen at $seenAt gone but the list appended rows (hierarchy nodes $nBefore → $nAfter): more content loaded, searching on")
-                    seenAt = null
-                }
-            }
+            // norn#515 (artha 48819772447): a target seen and gone after the next swipe may have been thrown past, or
+            // replaced (an infinite list swaps its footer for a spinner, then pages in more). Neither is decided here:
+            // the search goes on, bounded by progress, and a later failure carries the sighting as evidence.
             if (found == null && seenAt != null) {
                 val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
-                val message = "Overshoot (norn#515): ${command.selector.description()} seen at $seenAt, lost after swipe $swipes $direction (hierarchy nodes $nBefore → $nAfter)"
-                throw MaestroException.ElementNotFound(message = message, lastSwipe!!.second, debugMessage = message)
+                lostNote = "; ${command.selector.description()} was seen at $seenAt before swipe $swipes, lost after it (hierarchy nodes $nBefore → $nAfter)"
+                progressLog("Progress (norn#515) swipe $swipes $direction: target seen at $seenAt gone (hierarchy nodes $nBefore → $nAfter), searching on")
+                seenAt = null
             }
             // norn#515: the travel that brings a visible, off-centre target to the screen centre (null: a normal step)
             var centring: Pair<Point, Point>? = null
@@ -1106,7 +1100,7 @@ class Orchestra(
             }
             val target = command.selector.description()
             val seen = if (found != null) " (found but ${"%.0f".format(visibilityOf(found) * 100)}% visible, below the threshold)" else ""
-            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen"
+            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen$lostNote"
             val message = when (ScrollEnd.containerAtEnd(after, direction)) {
                 true -> "Reached the end of the scroll container; $target not present ($evidence) (norn#493)"
                 false -> "Swipe moved nothing but the container is not at its end: stalled gesture or driver; $target not found ($evidence) (norn#493)"

@@ -393,15 +393,15 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
-    fun `norn#515 - a target seen and then lost after a swipe fails as overshoot, not as an end or a stall`() {
+    fun `norn#515 - a target seen and then lost after a swipe is not decided there - the later failure carries the sighting`() {
         val driver = Flinging(mockk(relaxed = true), fling = 4, target = 1500)
         val (ok, e) = run(driver, search("target", centre = true))
         assertThat(ok).isFalse()
         assertThat(e).isInstanceOf(MaestroException.ElementNotFound::class.java)
-        assertThat(e!!.message).contains("Overshoot (norn#515)")
-        // before: root, list, row, target; after: root, list, row (the target is gone)
-        assertThat(e.message).contains("seen at Bounds(x=48, y=1500, width=984, height=200), lost after swipe 1 UP (hierarchy nodes 4 → 3)")
-        assertThat(driver.swipes).isEqualTo(1)
+        assertThat(e!!.message).doesNotContain("Overshoot")
+        // before: root, list, row, target; after: root, list, row (the target is gone). The search went on to swipe 2.
+        assertThat(e.message).contains("was seen at Bounds(x=48, y=1500, width=984, height=200) before swipe 1, lost after it (hierarchy nodes 4 → 3)")
+        assertThat(driver.swipes).isEqualTo(2)
     }
 
     /**
@@ -540,54 +540,6 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
-    fun `smithr - nodes added outside the list (a toast) but no new list rows - still an overshoot`() {
-        val driver = Flinging(mockk(relaxed = true), fling = 4, target = 1500, toast = true)
-        val (ok, e) = run(driver, search("target", centre = true))
-        assertThat(ok).isFalse()
-        assertThat(e!!.message).contains("Overshoot (norn#515)")
-        assertThat(e.message).contains("(hierarchy nodes 4 → 5)")
-    }
-
-    @Test
-    fun `smithr - after one appended-rows clear, the target lost again with no new rows is an overshoot`() {
-        // A: target flush at the bottom, nudged. B: rows c, d shared and moved -600, e..g appended, target gone: cleared.
-        // C: target flush again, nudged. D: the same rows moved on, nothing appended, target gone: overshoot.
-        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
-            list(220, "a", "b", "c", "d", "target"),
-            list(-380, "a", "b", "c", "d", "e", "f", "g", "h"),
-            list(-980, "a", "b", "c", "d", "e", "f", "g", "h", "target"),
-            list(-1580, "a", "b", "c", "d", "e", "f", "g", "h"),
-        ))
-        val lines = mutableListOf<String>()
-        val (ok, e) = run(driver, search("target")) { lines += it }
-        assertThat(ok).isFalse()
-        assertThat(lines.filter { it.contains("list appended rows") }).hasSize(1)
-        assertThat(e!!.message).contains("Overshoot (norn#515)")
-        assertThat(e.message).contains("lost after swipe 3")
-    }
-
-    @Test
-    fun `smithr - rows appended but the shared rows moved the old sighting out of the container - still an overshoot`() {
-        fun screen(vararg rows: Pair<String, Pair<Int, Int>>) = TreeNode(
-            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
-            children = listOf(TreeNode(
-                attributes = mutableMapOf("bounds" to "[0,0][1080,1920]", "scrollable" to "true"),
-                children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,${y.first}][1080,${y.second}]")) },
-            )),
-        )
-        // A: the target is partly above the screen (not 100% visible), row s low down. B: s moved -1400, row n appended
-        // after it, target gone. Moved by -1400 the sighting [-100,180] lands far above the container: thrown past.
-        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
-            screen("target" to (-100 to 180), "s" to (1500 to 1700)),
-            screen("s" to (100 to 300), "n" to (400 to 600)),
-        ))
-        val (ok, e) = run(driver, search("target"))
-        assertThat(ok).isFalse()
-        assertThat(e!!.message).contains("Overshoot (norn#515)")
-        assertThat(e.message).contains("lost after swipe 1")
-    }
-
-    @Test
     fun `smithr - RecyclerView rows share one resource-id and differ only in a child's text - paging still passes`() {
         val driver = Paginating(mockk(relaxed = true), recycler = true)
         val (ok, e) = run(driver, search("notification-list-end"))
@@ -596,24 +548,24 @@ class ProgressBoundedScrollTest {
         assertThat(driver.pages).isEqualTo(2)
     }
 
+
+    /** iOS-like: no scroll container; rows and a target straight under the root. */
+    private fun flat(vararg rows: Pair<String, Int>) = TreeNode(
+        attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+        children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,$y][1080,${y + 100}]")) },
+    )
+
     @Test
-    fun `smithr - two identical rows are not evidence of a shared row - still an overshoot`() {
-        fun screen(vararg rows: Pair<String, Pair<Int, Int>>) = TreeNode(
-            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
-            children = listOf(TreeNode(
-                attributes = mutableMapOf("bounds" to "[0,0][1080,1920]", "scrollable" to "true"),
-                children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,${y.first}][1080,${y.second}]")) },
-            )),
-        )
-        // A: target partly above the screen, two identical "dup" rows. B: target gone, one "dup" row and a new row n.
-        // Matching B's dup to either of A's is a guess; taken as evidence it reads as "appended, sighting kept inside".
+    fun `T1 artha 48819772447 - iOS - a footer swapped for a loading spinner, then paged on, is found again`() {
+        // the footer is half off the bottom (seen, not yet 100%); a swipe swaps it for loading-more; the next page brings it back
         val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
-            screen("target" to (-100 to 180), "dup" to (1500 to 1600), "dup" to (1700 to 1800)),
-            screen("dup" to (1600 to 1700), "n" to (1750 to 1850)),
+            flat("a" to 1000, "b" to 1400, "notification-list-end" to 1870),
+            flat("b" to 600, "notification-list-loading-more" to 1070),
+            flat("b" to 200, "c" to 600, "d" to 1000, "notification-list-end" to 1400),
         ))
-        val (ok, e) = run(driver, search("target"))
-        assertThat(ok).isFalse()
-        assertThat(e!!.message).contains("Overshoot (norn#515)")
-        assertThat(e.message).contains("lost after swipe 1")
+        val (ok, e) = run(driver, search("notification-list-end"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(2)
     }
 }
