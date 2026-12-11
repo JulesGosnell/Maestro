@@ -1,5 +1,6 @@
 package ios.hosttouch
 
+import ios.IOSDeviceErrors
 import util.IOSDeviceType
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -20,7 +21,8 @@ import java.security.MessageDigest
  * path cannot take it: the helper is missing or will not start, the screen XCTest reports does
  * not match the simulator's, the point is off the screen, or the helper refuses it. Once the
  * helper has sent something and then failed, the touch may have landed, so the gesture is NOT
- * sent again. That helper is closed and the NEXT gesture starts a fresh one (norn#510: one host
+ * sent again: the gesture FAILS its step (norn#525; the contact it may have left down is not yet
+ * released, smithr#1541), and the failed helper is closed so the NEXT gesture starts on a fresh one (norn#510: one host
  * stall used to send every later gesture of the session to XCTest, whose taps backboardd drops
  * under load). A second failure, or a fresh helper that will not start, retires host touch and
  * later gestures go to XCTest.
@@ -115,21 +117,20 @@ class HostTouch(
                 is HostTouchHelper.Reply.Refused -> return@run "helper refused: ${reply.reason}"
                 is HostTouchHelper.Reply.Failed -> {
                     failures++
+                    // norn#525: the guest may have the DOWN and never get the UP, a contact held
+                    // for the rest of the lease. Release it at the point the finger would lift.
+                    val released = release(b)
                     val next = if (failures >= MAX_FAILURES) {
                         retire("helper failed after sending, $failures times: ${reply.reason}")
                         "Later gestures use XCTest."
                     } else {
-                        // norn#510: the next gesture starts a fresh helper (and checks its screen)
-                        helper?.close()
-                        helper = null
-                        screenChecked = false
                         "The next gesture starts a fresh helper."
                     }
-                    logger.warn(
-                        "[DriverIssues] [HostTouch] $what path=host sentAt=$sentAt FAILED after sending (${reply.reason}); " +
-                            "not re-sent, since it may have landed. $next took=${took()}ms"
-                    )
-                    return
+                    val message = "[HostTouch] $what path=host sentAt=$sentAt FAILED after sending (${reply.reason}); " +
+                        "not re-sent, since it may have landed. $released. $next took=${took()}ms"
+                    logger.warn("[DriverIssues] $message")
+                    // norn#525: the gesture's step fails; it must never report COMPLETED
+                    throw IOSDeviceErrors.GestureFailed(message)
                 }
             }
         }
@@ -168,6 +169,19 @@ class HostTouch(
             screenChecked = true
         }
         return h
+    }
+
+    /**
+     * norn#525: a failed gesture may have left a contact down. The helper has no UP command yet
+     * (it needs the Mac build, smithr#1541), so this only closes the stalled helper (the NEXT
+     * gesture starts a fresh one, norn#510) and says the contact was not released.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun release(at: Pair<Double, Double>): String {
+        helper?.close()
+        helper = null
+        screenChecked = false
+        return "Contact NOT released (helper has no up yet, needs smithr#1541)"
     }
 
     private fun retire(why: String) {

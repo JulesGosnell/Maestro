@@ -8,6 +8,7 @@
 #   failhang the FIRST helper process errs; later ones never say ready (a VM still stalled)
 #   failonce the FIRST helper process (no <record-file>.failed yet) never answers; later ones answer ok
 #   silent   never answers
+#   silentonce the FIRST helper process never answers (norn#525: the no-answer case); later ones answer ok
 #   die      exits once it has a command
 #   noready  says "fail no simulator" and exits
 #   hang     prints nothing at all
@@ -27,6 +28,7 @@ while IFS= read -r line; do
     failhang) : > "$record.failed"; echo "err stalled" ;;
     failonce) if [ -e "$record.failed" ]; then echo "ok 100.0 0.2"; else : > "$record.failed"; echo "err stalled"; fi ;;
     silent) : ;;
+    silentonce) if [ -e "$record.failed" ]; then echo "ok 100.0 0.2"; else : > "$record.failed"; fi ;;
     die) exit 0 ;;
   esac
 done

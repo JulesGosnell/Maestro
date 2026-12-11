@@ -686,6 +686,8 @@ class IOSDriver(
         } catch (appCrashException: IOSDeviceErrors.AppCrash) {
             LOGGER.error("Detected app crash during $callName command", appCrashException)
             throw MaestroException.AppCrash(appCrashException.errorMessage)
+        } catch (gestureFailed: IOSDeviceErrors.GestureFailed) {
+            throw MaestroException.GestureFailed("$callName failed: ${gestureFailed.errorMessage}", gestureFailed)
         } catch (timeoutException: IOSDeviceErrors.OperationTimeout) {
             val debugMessage = when {
                 timeoutException.errorMessage.contains("Timed out while evaluating UI query") -> {
