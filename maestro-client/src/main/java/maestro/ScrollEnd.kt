@@ -148,4 +148,41 @@ object ScrollEnd {
         if (descendants.isEmpty()) return false
         return descendants.none { touchesLeadingEdge(it, vp, swipe) }
     }
+
+    /**
+     * norn#515 / artha 48810766498: did the list APPEND content while a target seen at [seen] went missing?
+     * True only when (1) the scroll container's direct children before and after share at least one row
+     * (the same list), (2) a child new after the swipe sits past every shared one in child order (appended,
+     * not a spinner, toast or keyboard elsewhere), and (3) the shared rows' displacement keeps [seen] inside
+     * the container: it was not thrown past an edge, so it was replaced or moved on by the new content.
+     */
+    fun appended(before: TreeNode, after: TreeNode, seen: Bounds, swipe: SwipeDirection): Boolean {
+        val cb = scrollContainer(before) ?: return false
+        val ca = scrollContainer(after) ?: return false
+        val vp = ca.toUiElementOrNull()?.bounds ?: return false
+        fun key(n: TreeNode): String? {
+            val id = n.attributes["resource-id"]?.takeIf { it.isNotBlank() }
+            val text = n.attributes["text"]?.takeIf { it.isNotBlank() }
+            if (id == null && text == null) return null
+            return "${id ?: ""}|${text ?: ""}|${n.attributes["class"] ?: ""}"
+        }
+        val old = cb.children.mapNotNull { n -> key(n)?.let { it to n } }.toMap()
+        val now = ca.children.mapNotNull { n -> key(n)?.let { it to n } }
+        val sharedIdx = now.indices.filter { now[it].first in old }
+        if (sharedIdx.isEmpty()) return false
+        val lastShared = sharedIdx.max()
+        if (now.indices.none { it > lastShared && now[it].first !in old }) return false
+        val vertical = swipe == SwipeDirection.UP || swipe == SwipeDirection.DOWN
+        // displacement of a shared row clear of the container's edges (Android clips rows at the edges)
+        val moves = sharedIdx.mapNotNull { i ->
+            val a = now[i].second.toUiElementOrNull()?.bounds ?: return@mapNotNull null
+            val b = old.getValue(now[i].first).toUiElementOrNull()?.bounds ?: return@mapNotNull null
+            if (vertical && (a.y <= vp.y || a.y + a.height >= vp.y + vp.height)) return@mapNotNull null
+            if (!vertical && (a.x <= vp.x || a.x + a.width >= vp.x + vp.width)) return@mapNotNull null
+            if (vertical) a.y - b.y else a.x - b.x
+        }
+        val d = moves.sorted().getOrNull(moves.size / 2) ?: return false
+        return if (vertical) seen.y + d + seen.height > vp.y && seen.y + d < vp.y + vp.height
+        else seen.x + d + seen.width > vp.x && seen.x + d < vp.x + vp.width
+    }
 }

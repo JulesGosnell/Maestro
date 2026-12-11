@@ -987,10 +987,11 @@ class Orchestra(
             if (found == null && seenAt != null) {
                 // node counts of the reads either side of the losing swipe: a partial read shows as a drop (no re-read)
                 val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
-                // artha 48810766498: an infinite list paged in more content and moved a flush footer on. The hierarchy
-                // GREW, so the target was replaced, not thrown past: forget the sighting and search on as normal.
-                if (nAfter > nBefore) {
-                    progressLog("Progress (norn#515) swipe $swipes $direction: target seen at $seenAt gone but the content grew (hierarchy nodes $nBefore → $nAfter): more content loaded, searching on")
+                // artha 48810766498: an infinite list paged in more content and moved a flush footer on. The LIST
+                // appended rows and the target was not thrown past an edge: forget the sighting, search on as normal.
+                // Not node count: a spinner, toast or keyboard adds nodes (smithr). Bounded: each clear needs NEW growth.
+                if (lastSwipe!!.let { (b, a) -> ScrollEnd.appended(b, a, seenAt!!, direction) }) {
+                    progressLog("Progress (norn#515) swipe $swipes $direction: target seen at $seenAt gone but the list appended rows (hierarchy nodes $nBefore → $nAfter): more content loaded, searching on")
                     seenAt = null
                 }
             }

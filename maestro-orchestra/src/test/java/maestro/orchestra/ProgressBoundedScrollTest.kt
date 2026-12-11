@@ -356,7 +356,7 @@ class ProgressBoundedScrollTest {
      * norn#515: a list whose content moves [fling] x the finger's travel (a swipe carries momentum). Rows are
      * clipped to the container [0,200][1080,1700], as Android reports them.
      */
-    private class Flinging(val mock: Driver, val fling: Int, var target: Int) : Driver by mock {
+    private class Flinging(val mock: Driver, val fling: Int, var target: Int, val toast: Boolean = false) : Driver by mock {
         var swipes = 0
         val travels = mutableListOf<Int>()
         override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
@@ -368,7 +368,8 @@ class ProgressBoundedScrollTest {
         override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
         override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
             attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
-            children = listOf(TreeNode(
+            children = (if (toast && swipes > 0) listOf(TreeNode(attributes = mutableMapOf("resource-id" to "toast", "bounds" to "[100,1750][980,1850]"),
+                children = listOf(TreeNode(attributes = mutableMapOf("text" to "Saved", "bounds" to "[120,1760][960,1840]"))))) else emptyList()) + listOf(TreeNode(
                 attributes = mutableMapOf("bounds" to "[0,200][1080,1700]", "scrollable" to "true", "resource-id" to "list"),
                 children = listOf(
                     TreeNode(attributes = mutableMapOf("resource-id" to "row-$target", "bounds" to "[0,${maxOf(200, target - 900)}][1080,${minOf(1700, maxOf(200, target - 700))}]")),
@@ -535,5 +536,32 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.pages).isEqualTo(2) // the nudge paged in page 2; its footer is found whole
+    }
+
+    @Test
+    fun `smithr - nodes added outside the list (a toast) but no new list rows - still an overshoot`() {
+        val driver = Flinging(mockk(relaxed = true), fling = 4, target = 1500, toast = true)
+        val (ok, e) = run(driver, search("target", centre = true))
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("Overshoot (norn#515)")
+        assertThat(e.message).contains("(hierarchy nodes 4 → 5)")
+    }
+
+    @Test
+    fun `smithr - after one appended-rows clear, the target lost again with no new rows is an overshoot`() {
+        // A: target flush at the bottom, nudged. B: rows c, d shared and moved -600, e..g appended, target gone: cleared.
+        // C: target flush again, nudged. D: the same rows moved on, nothing appended, target gone: overshoot.
+        val driver = Pages(mockk(relaxed = true), Platform.ANDROID, listOf(
+            list(220, "a", "b", "c", "d", "target"),
+            list(-380, "a", "b", "c", "d", "e", "f", "g", "h"),
+            list(-980, "a", "b", "c", "d", "e", "f", "g", "h", "target"),
+            list(-1580, "a", "b", "c", "d", "e", "f", "g", "h"),
+        ))
+        val lines = mutableListOf<String>()
+        val (ok, e) = run(driver, search("target")) { lines += it }
+        assertThat(ok).isFalse()
+        assertThat(lines.filter { it.contains("list appended rows") }).hasSize(1)
+        assertThat(e!!.message).contains("Overshoot (norn#515)")
+        assertThat(e.message).contains("lost after swipe 3")
     }
 }
