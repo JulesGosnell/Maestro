@@ -971,6 +971,8 @@ class Orchestra(
         val heights = mutableMapOf<String, Int>()
         // norn#515: where the target was last seen on screen (>10% visible), before the swipe now under way
         var seenAt: Bounds? = null
+        // norn#526: the one reverse nudge for a target clipped at the trailing edge has been spent
+        var trailingNudged = false
 
         while (true) {
             val found = try {
@@ -991,15 +993,23 @@ class Orchestra(
             if (found != null) {
                 val visibility = visibilityOf(found)
                 seenAt = if (visibility > 0.1) found.bounds else null
-                clipped = deviceInfo.platform == Platform.ANDROID &&
-                    ScrollEnd.touchesContainerLeadingEdge(maestro.viewHierarchy().root, found.treeNode, direction)
+                val edge = if (deviceInfo.platform != Platform.ANDROID) null else maestro.viewHierarchy().root.let { root ->
+                    when {
+                        ScrollEnd.touchesContainerLeadingEdge(root, found.treeNode, direction) -> "leading"
+                        // one bounded reverse nudge only: content past the trailing edge is behind the search
+                        !trailingNudged && ScrollEnd.touchesContainerTrailingEdge(root, found.treeNode, direction) -> "trailing"
+                        else -> null
+                    }
+                }
+                clipped = edge != null
                 val nudge = if (clipped && visibility > 0.1) centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid) else null
                 if (clipped && visibility > 0.1 && nudge == null) {
-                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's leading edge, but already centred: no nudge")
+                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's $edge edge, but already centred: no nudge")
                     clipped = false
                 }
                 if (nudge != null) {
-                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's leading edge: possibly clipped, nudging towards the centre")
+                    if (edge == "trailing") trailingNudged = true
+                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's $edge edge: possibly clipped, nudging towards the centre")
                     centring = nudge
                 } else if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true

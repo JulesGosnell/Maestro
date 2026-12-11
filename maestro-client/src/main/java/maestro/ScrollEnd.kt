@@ -61,6 +61,18 @@ object ScrollEnd {
         return touchesLeadingEdge(targetBounds, viewport, swipe)
     }
 
+    /**
+     * norn#526: as [touchesContainerLeadingEdge], for the OPPOSITE edge (the one content leaves by): a target
+     * already scrolled partly past it reads whole on Android.
+     */
+    fun touchesContainerTrailingEdge(root: TreeNode, target: TreeNode, swipe: SwipeDirection): Boolean =
+        touchesContainerLeadingEdge(root, target, when (swipe) {
+            SwipeDirection.UP -> SwipeDirection.DOWN
+            SwipeDirection.DOWN -> SwipeDirection.UP
+            SwipeDirection.LEFT -> SwipeDirection.RIGHT
+            SwipeDirection.RIGHT -> SwipeDirection.LEFT
+        })
+
     /** The edge new content would come from: a swipe UP scrolls DOWN, revealing the bottom. */
     private fun touchesLeadingEdge(b: Bounds, vp: Bounds, swipe: SwipeDirection): Boolean = when (swipe) {
         SwipeDirection.UP -> b.y + b.height >= vp.y + vp.height

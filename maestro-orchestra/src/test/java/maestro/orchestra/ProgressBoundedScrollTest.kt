@@ -406,12 +406,12 @@ class ProgressBoundedScrollTest {
      * norn#526: Android clips node bounds to the scroll container. A pane [0,446][1080,1596] holds a card 381 high
      * whose top is at [cardTop]; the card is reported clipped to the pane. A swipe moves the content by the finger's travel.
      */
-    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE, val paneTop: Int = 446, val paneBottom: Int = 1596) : Driver by mock {
+    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE, val paneTop: Int = 446, val paneBottom: Int = 1596, val minTop: Int = Int.MIN_VALUE) : Driver by mock {
         var swipes = 0
         override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
         override fun capabilities() = emptyList<maestro.Capability>()
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
-        private fun move(dy: Int) { swipes++; cardTop = minOf(stopAt, cardTop + dy) }
+        private fun move(dy: Int) { swipes++; cardTop = (cardTop + dy).coerceIn(minTop, stopAt) }
         override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
             move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
         override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
@@ -468,5 +468,25 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(0)
+    }
+
+    @Test
+    fun `norn#526 review - Android - a card clipped at the TRAILING edge gets one reverse nudge and is whole`() {
+        // UP search: content comes in at the top; this card's top 82 px show at the pane's bottom edge
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 1596 - 82)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+        assertThat(driver.wholeOnScreen).isTrue()
+    }
+
+    @Test
+    fun `norn#526 review - Android - a whole card flush with the trailing edge at the list end passes after one nudge`() {
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 1596 - 381, minTop = 1596 - 381)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
     }
 }
