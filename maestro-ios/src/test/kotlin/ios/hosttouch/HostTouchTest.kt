@@ -83,18 +83,23 @@ class HostTouchTest {
         return e as IOSDeviceErrors.GestureFailed
     }
 
+    /** norn#525: after an unreleased failure, a gesture fails fast on every path and sends nothing. */
+    private fun failsFast(touch: HostTouch) {
+        val before = sent()
+        var stock = 0
+        val e = failing { touch.tap(100, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
+        assertThat(e.message).contains("contact NOT released after an earlier failure (needs smithr#1541)")
+        assertThat(stock).isEqualTo(0)
+        assertThat(sent()).isEqualTo(before)
+    }
+
     @Test
-    fun `a helper that fails after sending is NOT followed by XCTest, and the next gesture gets a fresh helper`() {
+    fun `a helper that fails after sending is NOT followed by XCTest, and nothing is re-sent`() {
         var stock = 0
         val touch = hostTouch("failonce")
         failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
         assertThat(stock).isEqualTo(0)
-        // norn#510: not re-sent, and not handed to XCTest for the rest of the session
-        touch.tap(100, 422, HostTouch.TAP_HOLD_MS) { stock++ }
-        assertThat(stock).isEqualTo(0)
-        assertThat(sent()).containsExactly(
-            "tap 0.500000 0.500000 100", "tap 0.256410 0.500000 100"
-        ).inOrder()
+        assertThat(sent()).containsExactly("tap 0.500000 0.500000 100")
     }
 
     @Test
@@ -104,54 +109,33 @@ class HostTouchTest {
         assertThat(e.message).contains("no answer within")
         assertThat(e.message).contains("Contact NOT released (helper has no up yet, needs smithr#1541)")
         assertThat(sent()).containsExactly("tap 0.500000 0.500000 100")
-        // the next gesture goes to a fresh helper (norn#510)
-        touch.tap(100, 422, HostTouch.TAP_HOLD_MS) { error("not XCTest") }
-        assertThat(sent().last()).isEqualTo("tap 0.256410 0.500000 100")
     }
 
     @Test
-    fun `norn#525 - an err after sending fails the step too`() {
-        failing { hostTouch("fail").tap(195, 422, HostTouch.TAP_HOLD_MS) { error("not XCTest") } }
-    }
-
-    @Test
-    fun `a fresh helper that cannot get ready while the VM is still stalled is bounded, and retires to XCTest`() {
+    fun `norn#525 - after an unreleased failure every later gesture of the session fails fast, sending nothing`() {
+        val touch = hostTouch("silentonce")
+        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { error("not XCTest") } }
+        // the fresh helper would answer ok, and XCTest would take it: neither may
+        failsFast(touch)
+        failsFast(touch)
         var stock = 0
-        val touch = hostTouch("failhang", readyTimeoutMs = 300)
-        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
+        failing { touch.swipe(195.0, 633.0, 195.0, 211.0, 333) { stock++ } }
         assertThat(stock).isEqualTo(0)
-        // nothing reached the fresh helper, so XCTest may take this gesture; bounded by the ready timeout
-        val started = System.nanoTime()
-        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
-        assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3_000L)
-        assertThat(stock).isEqualTo(1)
-        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
-        assertThat(stock).isEqualTo(2)
-        assertThat(sent()).hasSize(1)
+        assertThat(sent()).containsExactly("tap 0.500000 0.500000 100")
     }
 
     @Test
-    fun `a second failure after sending retires host touch - later gestures use XCTest`() {
-        var stock = 0
+    fun `norn#525 - an err after sending fails the step, and poisons the session`() {
         val touch = hostTouch("fail")
-        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
-        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
-        assertThat(stock).isEqualTo(0)
-        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
-        assertThat(stock).isEqualTo(1)
-        assertThat(sent()).hasSize(2)
+        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { error("not XCTest") } }
+        failsFast(touch)
     }
 
     @Test
-    fun `a helper that dies mid-gesture is not followed by XCTest for that gesture`() {
-        var stock = 0
+    fun `norn#525 - a helper that dies mid-gesture fails the step, and poisons the session`() {
         val touch = hostTouch("die")
-        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
-        assertThat(stock).isEqualTo(0)
-        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ } }
-        assertThat(stock).isEqualTo(0)
-        touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { stock++ }
-        assertThat(stock).isEqualTo(1)
+        failing { touch.tap(195, 422, HostTouch.TAP_HOLD_MS) { error("not XCTest") } }
+        failsFast(touch)
     }
 
     @Test

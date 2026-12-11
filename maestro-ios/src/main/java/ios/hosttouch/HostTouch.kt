@@ -41,6 +41,12 @@ class HostTouch(
     /** Helpers that failed after sending, this session. One gets a fresh helper; [MAX_FAILURES] retire. */
     private var failures = 0
     private var unusable = ""
+    /**
+     * norn#525: set when a failed gesture's contact was NOT released. Every later gesture of the
+     * session then fails fast and sends nothing, on any path: a flow that carries on past the
+     * failure (optional, retry, when) must not tap into a contact still held down.
+     */
+    private var poisoned: String? = null
     private var orientation = HostTouchGeometry.PORTRAIT
     private var screenChecked = false
 
@@ -99,6 +105,12 @@ class HostTouch(
     ) {
         val started = System.nanoTime()
         fun took() = (System.nanoTime() - started) / 1_000_000
+
+        poisoned?.let {
+            val message = "[HostTouch] $what NOT sent: contact NOT released after an earlier failure (needs smithr#1541): $it"
+            logger.warn("[DriverIssues] $message")
+            throw IOSDeviceErrors.GestureFailed(message)
+        }
 
         val refusal: String = run {
             val h = usableHelper() ?: return@run unusable
@@ -181,7 +193,8 @@ class HostTouch(
         helper?.close()
         helper = null
         screenChecked = false
-        return "Contact NOT released (helper has no up yet, needs smithr#1541)"
+        poisoned = "$at"
+        return "Contact NOT released (helper has no up yet, needs smithr#1541); every later gesture of this session fails"
     }
 
     private fun retire(why: String) {
