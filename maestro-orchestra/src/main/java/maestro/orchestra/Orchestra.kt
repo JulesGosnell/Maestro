@@ -54,6 +54,7 @@ import maestro.orchestra.util.calculateElementRelativePoint
 import maestro.orchestra.util.Env.evaluateScripts
 import maestro.orchestra.yaml.YamlCommandReader
 import maestro.toSwipeDirection
+import maestro.SwipeDirection
 import kotlin.system.measureTimeMillis
 import maestro.utils.Insight
 import maestro.utils.Insights
@@ -915,6 +916,27 @@ class Orchestra(
         progressLogSink?.invoke(line)
     }
 
+    /**
+     * norn#515: a centring swipe travels only the target's offset to the screen centre, capped at the normal
+     * step (screen centre to 10% of the axis, as [Driver.swipeWithFixedMoves]). A full fixed swipe threw a
+     * visible card ~390 px from centre right off the screen.
+     */
+    internal fun centringSwipe(target: UiElement, direction: SwipeDirection, width: Int, height: Int): Pair<Point, Point> {
+        val cx = width / 2
+        val cy = height / 2
+        val tx = target.bounds.x + target.bounds.width / 2
+        val ty = target.bounds.y + target.bounds.height / 2
+        fun travel(offset: Int, axis: Int) = minOf(kotlin.math.abs(offset), (axis * 0.4).toInt())
+        val start = Point(cx, cy)
+        val end = when (direction) {
+            SwipeDirection.UP -> Point(cx, cy - travel(ty - cy, height))
+            SwipeDirection.DOWN -> Point(cx, cy + travel(ty - cy, height))
+            SwipeDirection.LEFT -> Point(cx - travel(tx - cx, width), cy)
+            SwipeDirection.RIGHT -> Point(cx + travel(tx - cx, width), cy)
+        }
+        return start to end
+    }
+
     private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
@@ -944,6 +966,8 @@ class Orchestra(
          * report false clipping. Fine for unique headers such as visit-task-count.
          */
         val heights = mutableMapOf<String, Int>()
+        // norn#515: where the target was last seen on screen (>10% visible), before the swipe now under way
+        var seenAt: Bounds? = null
 
         while (true) {
             val found = try {
@@ -952,10 +976,19 @@ class Orchestra(
                 null
             }
             val decision = found?.let { decide(it) }
+            // norn#515: a target seen on screen and gone after the next swipe was thrown past: overshoot, not an end or a stall
+            if (found == null && seenAt != null) {
+                val message = "Overshoot (norn#515): ${command.selector.description()} seen at $seenAt, lost after swipe $swipes $direction"
+                throw MaestroException.ElementNotFound(message = message, maestro.viewHierarchy().root, debugMessage = message)
+            }
+            // norn#515: the travel that brings a visible, off-centre target to the screen centre (null: a normal step)
+            var centring: Pair<Point, Point>? = null
             if (found != null) {
                 val visibility = visibilityOf(found)
+                seenAt = if (visibility > 0.1) found.bounds else null
                 if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
+                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
                 } else if (visibility >= command.visibilityPercentageNormalized) {
                     return true
                 }
@@ -968,7 +1001,12 @@ class Orchestra(
                 decision, deviceInfo.platform == Platform.ANDROID, heights, preSwipe = preSwipe)
             if (swipes == 0) progressLog("Progress (norn#493) before first swipe $direction: ${bounds(before)}")
             val beforeSig = ScrollEnd.signature(before)
-            maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
+            if (centring != null) {
+                progressLog("Progress (norn#515) centring swipe ${swipes + 1} $direction: ${centring.first} -> ${centring.second}, target ${found!!.bounds}")
+                maestro.swipeBetween(centring.first, centring.second, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
+            } else {
+                maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
+            }
             swipes++
             // The read straight after the gesture can precede the movement (the settle check sees two
             // equal stale reads). Progress is a CONDITION: wait for the screen to change, bounded by the

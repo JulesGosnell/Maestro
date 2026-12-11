@@ -47,6 +47,7 @@ class ProgressBoundedScrollTest {
         }
         override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) = advance()
         override fun swipe(start: Point, end: Point, durationMs: Long) = advance()
+        override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = advance()
         override fun swipe(swipeDirection: SwipeDirection, durationMs: Long) = advance()
     }
 
@@ -65,7 +66,7 @@ class ProgressBoundedScrollTest {
         ),
     )
 
-    private fun run(driver: Pages, command: Command, sink: ((String) -> Unit)? = null): Pair<Boolean, Throwable?> {
+    private fun run(driver: Driver, command: Command, sink: ((String) -> Unit)? = null): Pair<Boolean, Throwable?> {
         var failure: Throwable? = null
         val orchestra = Orchestra(
             Maestro(driver),
@@ -348,5 +349,55 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
         assertThat(lines.filter { it.contains("norn#517") }).hasSize(1)
+    }
+
+    /**
+     * norn#515: a list whose content moves [fling] x the finger's travel (a swipe carries momentum). Rows are
+     * clipped to the container [0,200][1080,1700], as Android reports them.
+     */
+    private class Flinging(val mock: Driver, val fling: Int, var target: Int) : Driver by mock {
+        var swipes = 0
+        val travels = mutableListOf<Int>()
+        override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
+        override fun capabilities() = emptyList<maestro.Capability>()
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        private fun move(dy: Int) { swipes++; travels += dy; if (target > -500) target += dy * fling } // the list ends
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
+            move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
+        override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
+        override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,200][1080,1700]", "scrollable" to "true", "resource-id" to "list"),
+                children = listOf(
+                    TreeNode(attributes = mutableMapOf("resource-id" to "row-$target", "bounds" to "[0,${maxOf(200, target - 900)}][1080,${minOf(1700, maxOf(200, target - 700))}]")),
+                ) + (if (target + 200 > 200 && target < 1700)
+                    listOf(TreeNode(attributes = mutableMapOf("resource-id" to "target", "bounds" to "[48,${maxOf(200, target)}][1032,${minOf(1700, target + 200)}]")))
+                else emptyList()),
+            )),
+        )
+    }
+
+    @Test
+    fun `norn#515 - a visible off-centre target is centred by one swipe of only its offset, and never lost`() {
+        // artha 47982282601: the full fixed swipe threw a fully visible card past the top of the list
+        val driver = Flinging(mockk(relaxed = true), fling = 2, target = 1500)
+        val (ok, e) = run(driver, search("target", centre = true))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+        // target centre 1600, screen centre 960: the finger travels 640 up, not the full 768 step
+        assertThat(driver.travels).containsExactly(-640)
+    }
+
+    @Test
+    fun `norn#515 - a target seen and then lost after a swipe fails as overshoot, not as an end or a stall`() {
+        val driver = Flinging(mockk(relaxed = true), fling = 4, target = 1500)
+        val (ok, e) = run(driver, search("target", centre = true))
+        assertThat(ok).isFalse()
+        assertThat(e).isInstanceOf(MaestroException.ElementNotFound::class.java)
+        assertThat(e!!.message).contains("Overshoot (norn#515)")
+        assertThat(e.message).contains("seen at Bounds(x=48, y=1500, width=984, height=200), lost after swipe 1 UP")
+        assertThat(driver.swipes).isEqualTo(1)
     }
 }

@@ -535,6 +535,18 @@ class AndroidDriver(
                 SwipeDirection.RIGHT -> Point((info.widthGrid * 0.9f).toInt(), elementPoint.y)
                 SwipeDirection.LEFT -> Point((info.widthGrid * 0.1f).toInt(), elementPoint.y)
             }
+            fixedMovesSwipe(elementPoint, end, durationMs)
+        }
+    }
+
+    override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) {
+        metrics.measured("operation", mapOf("command" to "swipeWithFixedMoves", "durationMs" to durationMs.toString())) {
+            fixedMovesSwipe(start, end, durationMs)
+        }
+    }
+
+    private fun fixedMovesSwipe(elementPoint: Point, end: Point, durationMs: Long) {
+        run {
             runDeviceCall("swipe") {
                 blockingStubWithTimeout.swipe(
                     swipeRequest {

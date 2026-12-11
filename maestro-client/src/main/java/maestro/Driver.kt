@@ -72,6 +72,10 @@ interface Driver {
     fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
         swipe(elementPoint, direction, durationMs)
 
+    /** norn#515: [swipe] from [start] to [end], with the same fixed-moves guarantee as above. */
+    fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) =
+        swipe(start, end, durationMs)
+
     fun backPress()
 
     fun inputText(text: String)

@@ -175,6 +175,13 @@ class Maestro(
         waitForAppToSettle(waitToSettleTimeoutMs = waitToSettleTimeoutMs)
     }
 
+    /** norn#515: a swipe from [start] to [end] (a bounded centring swipe), settled like [swipeFromCenter]. */
+    fun swipeBetween(start: Point, end: Point, durationMs: Long, waitToSettleTimeoutMs: Int?) {
+        LOGGER.info("Swiping from $start to $end")
+        driver.swipeWithFixedMoves(start, end, durationMs)
+        waitForAppToSettle(waitToSettleTimeoutMs = waitToSettleTimeoutMs)
+    }
+
     fun scrollVertical() {
         LOGGER.info("Scrolling vertically")
 
