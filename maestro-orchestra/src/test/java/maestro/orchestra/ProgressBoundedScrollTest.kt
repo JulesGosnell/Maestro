@@ -66,7 +66,10 @@ class ProgressBoundedScrollTest {
         ),
     )
 
-    private fun run(driver: Driver, command: Command, sink: ((String) -> Unit)? = null): Pair<Boolean, Throwable?> {
+    private fun run(driver: Driver, command: Command, nudge: Boolean = false, sink: ((String) -> Unit)? = null): Pair<Boolean, Throwable?> =
+        runAll(driver, listOf(command), sink, nudge)
+
+    private fun runAll(driver: Driver, commands: List<Command>, sink: ((String) -> Unit)? = null, nudge: Boolean = false): Pair<Boolean, Throwable?> {
         var failure: Throwable? = null
         val orchestra = Orchestra(
             Maestro(driver),
@@ -76,7 +79,8 @@ class ProgressBoundedScrollTest {
             onCommandFailed = { _, _, e -> failure = e; Orchestra.ErrorResolution.FAIL },
         )
         orchestra.progressLogSink = sink
-        return runBlocking { orchestra.runFlow(listOf(MaestroCommand(command))) } to failure
+        if (nudge) orchestra.edgeNudge = true // else the default (MAESTRO_NORN_EDGE_NUDGE unset: off)
+        return runBlocking { orchestra.runFlow(commands.map { MaestroCommand(it) }) } to failure
     }
 
     private fun search(id: String, centre: Boolean = false, direction: ScrollDirection = ScrollDirection.DOWN) = ScrollUntilVisibleCommand(
@@ -158,8 +162,8 @@ class ProgressBoundedScrollTest {
         val (ok, e) = run(driver, search("target"))
         assertThat(e).isNull()
         assertThat(ok).isTrue()
-        // norn#526: the target ends flush with the sheet's bottom, so it may be clipped: one nudge, nothing moves, whole
-        assertThat(driver.swipes).isEqualTo(2)
+        // the nudge is off by default (norn#526 F3): the flush target is judged on its bounds, as before
+        assertThat(driver.swipes).isEqualTo(1)
     }
 
     @org.junit.jupiter.api.Disabled("norn#508: RED-PENDING. Android covers are off (the page behind a sheet was learned as fixed); a bottom nav drawn AFTER the list is a real cover, and needs the draw-order rule")
@@ -388,8 +392,8 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
-        // target centre 1600, screen centre 960: the finger travels 640 up, not the full 768 step
-        assertThat(driver.travels).containsExactly(-640)
+        // target centre 1600, the list's centre 950: the finger travels 650 up, not the full 768 step
+        assertThat(driver.travels).containsExactly(-650)
     }
 
     @Test
@@ -434,7 +438,7 @@ class ProgressBoundedScrollTest {
     fun `norn#526 - Android - a card clipped to the pane's leading edge is nudged in before it counts as visible`() {
         // artha 48761752505: card [48,446][1032,528] in pane [0,446][1080,1596]; the UP search passed on an 82 px tail
         val driver = ClippedPane(mockk(relaxed = true), cardTop = 528 - 381)
-        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
@@ -444,7 +448,7 @@ class ProgressBoundedScrollTest {
     @Test
     fun `norn#526 - Android - a card flush with the pane edge at the list end is whole, and passes after one nudge`() {
         val driver = ClippedPane(mockk(relaxed = true), cardTop = 446, stopAt = 446)
-        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
@@ -476,7 +480,7 @@ class ProgressBoundedScrollTest {
     fun `norn#526 review - Android - a card clipped at the TRAILING edge gets one reverse nudge and is whole`() {
         // UP search: content comes in at the top; this card's top 82 px show at the pane's bottom edge
         val driver = ClippedPane(mockk(relaxed = true), cardTop = 1596 - 82)
-        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
@@ -486,7 +490,7 @@ class ProgressBoundedScrollTest {
     @Test
     fun `norn#526 review - Android - a whole card flush with the trailing edge at the list end passes after one nudge`() {
         val driver = ClippedPane(mockk(relaxed = true), cardTop = 1596 - 381, minTop = 1596 - 381)
-        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
@@ -533,7 +537,7 @@ class ProgressBoundedScrollTest {
     @Test
     fun `artha 48810766498 - a flush footer that pages in more content when nudged is found again, not an overshoot`() {
         val driver = Paginating(mockk(relaxed = true))
-        val (ok, e) = run(driver, search("notification-list-end"))
+        val (ok, e) = run(driver, search("notification-list-end"), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.pages).isEqualTo(2) // the nudge paged in page 2; its footer is found whole
@@ -542,7 +546,7 @@ class ProgressBoundedScrollTest {
     @Test
     fun `smithr - RecyclerView rows share one resource-id and differ only in a child's text - paging still passes`() {
         val driver = Paginating(mockk(relaxed = true), recycler = true)
-        val (ok, e) = run(driver, search("notification-list-end"))
+        val (ok, e) = run(driver, search("notification-list-end"), nudge = true)
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.pages).isEqualTo(2)
@@ -567,5 +571,63 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(2)
+    }
+
+    @Test
+    fun `T4 norn#526 F3 - the edge nudge is off by default - a flush target is judged on its bounds, no swipe (as 241c5965)`() {
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 528 - 381)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(0)
+    }
+
+    /**
+     * artha 48819772447 family/mar: a pane [0,699][1080,1596] (centre 1147; the screen's is 960) holds a card 779
+     * high whose name row is its top 65 px, with rows above and below. Bounds are clipped to the pane.
+     */
+    private class MarPane(val mock: Driver, var cardTop: Int) : Driver by mock {
+        var swipes = 0
+        override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
+        override fun capabilities() = emptyList<maestro.Capability>()
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        private fun move(dy: Int) { swipes++; cardTop += dy }
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
+            move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
+        override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
+        private fun clip(id: String, y: Int, h: Int, text: String? = null, children: List<TreeNode> = emptyList()) =
+            if (y + h <= 699 || y >= 1596) null
+            else TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[48,${maxOf(699, y)}][1032,${minOf(1596, y + h)}]")
+                .apply { if (text != null) put("text", text) }, children = children)
+        val nameInside get() = cardTop + 10 >= 699 && cardTop + 75 <= 1596
+        override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,699][1080,1596]", "scrollable" to "true"),
+                children = listOfNotNull(
+                    clip("row-above", cardTop - 400, 380),
+                    clip("med-1", cardTop, 779, children = listOfNotNull(clip("med-1-name", cardTop + 10, 65, text = "Paracetamol"))),
+                    clip("row-below", cardTop + 799, 380),
+                ),
+            )),
+        )
+    }
+
+    @Test
+    fun `T2 artha 48819772447 - Android - nudging a tall card leaves its top row in the pane, so the next search finds it`() {
+        val driver = MarPane(mockk(relaxed = true), cardTop = 960)
+        val (ok, e) = runAll(driver, listOf(search("med-1"), search("med-1-name")), nudge = true)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.nameInside).isTrue()
+    }
+
+    @Test
+    fun `T3 norn#526 F2 - a trailing-flush target gets a REVERSE nudge even with its clipped centre past the screen centre`() {
+        // search DOWN swipes UP; pane [0,699][1080,1596]; the target is cut at the pane's top: [699,1300], centre 999 > 960
+        val container = maestro.Bounds(0, 699, 1080, 897)
+        val (start, end) = orchestra().nudgeSwipe(element(699, 1300), SwipeDirection.UP, leading = false, 1080, 1920, container)!!
+        assertThat(start).isEqualTo(Point(540, 1147))
+        assertThat(end.y - start.y).isEqualTo(1147 - 999) // DOWN: content back towards the pane's top edge
     }
 }

@@ -920,16 +920,15 @@ class Orchestra(
     }
 
     /**
-     * norn#515: a centring swipe travels only the target's SIGNED offset to the screen centre, capped at the
-     * normal step (screen centre to 10% of the axis, as [Driver.swipeWithFixedMoves]): a target past the centre
-     * gets a reverse swipe. A full fixed swipe threw a visible card ~390 px from centre right off the screen.
-     * null below [CENTRING_FLOOR] of the axis: a shorter swipe is under touch slop and lands as a TAP, so the
-     * target counts as centred. Only [direction]'s axis is used.
+     * norn#515: a centring swipe travels only the target's SIGNED offset to the centre of its scroll container
+     * ([container]; the screen when there is none), capped at the normal step (40% of the screen axis, as
+     * [Driver.swipeWithFixedMoves]): a target past the centre gets a reverse swipe. The finger starts at that
+     * centre. null below [CENTRING_FLOOR] of the axis: a shorter swipe is under touch slop and lands as a TAP.
+     * Only [direction]'s axis is used.
      */
-    internal fun centringSwipe(target: UiElement, direction: SwipeDirection, width: Int, height: Int): Pair<Point, Point>? {
-        val cx = width / 2
-        val cy = height / 2
+    internal fun centringSwipe(target: UiElement, direction: SwipeDirection, width: Int, height: Int, container: Bounds? = null): Pair<Point, Point>? {
         val vertical = direction == SwipeDirection.UP || direction == SwipeDirection.DOWN
+        val (cx, cy) = centreOf(container, width, height)
         val axis = if (vertical) height else width
         // the finger moves the content: to bring the target to the centre it travels centre - target
         val offset = if (vertical) cy - (target.bounds.y + target.bounds.height / 2) else cx - (target.bounds.x + target.bounds.width / 2)
@@ -939,6 +938,39 @@ class Orchestra(
         val start = Point(cx, cy)
         return start to if (vertical) Point(cx, cy + travel) else Point(cx + travel, cy)
     }
+
+    private fun centreOf(container: Bounds?, width: Int, height: Int): Pair<Int, Int> =
+        if (container == null) width / 2 to height / 2
+        else container.x + container.width / 2 to container.y + container.height / 2
+
+    /**
+     * norn#526 F2 (artha 48819772447 family/mar): the nudge for a target flush with an edge of its scroll
+     * [container]. The DIRECTION comes from the edge: leading = forward (the search direction), trailing =
+     * reverse; never from the clipped centre, which pushed a tall card further past the trailing edge. The
+     * travel is the distance from the target's centre to the CONTAINER's centre, capped at the normal step;
+     * null under [CENTRING_FLOOR], and for a target as long as the container (it cannot be brought whole).
+     */
+    internal fun nudgeSwipe(target: UiElement, direction: SwipeDirection, leading: Boolean, width: Int, height: Int, container: Bounds): Pair<Point, Point>? {
+        val vertical = direction == SwipeDirection.UP || direction == SwipeDirection.DOWN
+        val axis = if (vertical) height else width
+        val length = if (vertical) target.bounds.height else target.bounds.width
+        if (length >= (if (vertical) container.height else container.width)) return null
+        val (cx, cy) = centreOf(container, width, height)
+        val distance = kotlin.math.abs(if (vertical) cy - (target.bounds.y + target.bounds.height / 2) else cx - (target.bounds.x + target.bounds.width / 2))
+        if (distance < axis * CENTRING_FLOOR) return null
+        // a swipe UP/LEFT moves the finger towards lower coordinates
+        val forward = if (direction == SwipeDirection.UP || direction == SwipeDirection.LEFT) -1 else 1
+        val travel = (if (leading) forward else -forward) * minOf(distance, (axis * 0.4).toInt())
+        val start = Point(cx, cy)
+        return start to if (vertical) Point(cx, cy + travel) else Point(cx + travel, cy)
+    }
+
+    /**
+     * norn#526 F3: the edge nudge is OPT-IN, default off (artha 48819772447 went red with it on). Enable with
+     * the environment variable MAESTRO_NORN_EDGE_NUDGE=1. Off, a target flush with its container's edge is
+     * judged on its reported bounds, as before norn#526.
+     */
+    internal var edgeNudge: Boolean = System.getenv("MAESTRO_NORN_EDGE_NUDGE") == "1"
 
     private fun scrollUntilVisibleProgressBounded(command: ScrollUntilVisibleCommand): Boolean {
         val direction = command.direction.toSwipeDirection()
@@ -1001,18 +1033,20 @@ class Orchestra(
             if (found != null) {
                 val visibility = visibilityOf(found)
                 seenAt = if (visibility > 0.1) found.bounds else null
-                val edge = if (deviceInfo.platform != Platform.ANDROID) null else maestro.viewHierarchy().root.let { root ->
-                    when {
-                        ScrollEnd.touchesContainerLeadingEdge(root, found.treeNode, direction) -> "leading"
-                        // one bounded reverse nudge only: content past the trailing edge is behind the search
-                        !trailingNudged && ScrollEnd.touchesContainerTrailingEdge(root, found.treeNode, direction) -> "trailing"
-                        else -> null
-                    }
+                val nudging = edgeNudge && deviceInfo.platform == Platform.ANDROID
+                val root = if (nudging || command.centerElement) maestro.viewHierarchy().root else null
+                val container = root?.let { ScrollEnd.containerOf(it, found.treeNode) }
+                val edge = if (!nudging || root == null) null else when {
+                    ScrollEnd.touchesContainerLeadingEdge(root, found.treeNode, direction) -> "leading"
+                    // one bounded reverse nudge only: content past the trailing edge is behind the search
+                    !trailingNudged && ScrollEnd.touchesContainerTrailingEdge(root, found.treeNode, direction) -> "trailing"
+                    else -> null
                 }
-                clipped = edge != null
-                val nudge = if (clipped && visibility > 0.1) centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid) else null
+                clipped = edge != null && container != null
+                val nudge = if (clipped && visibility > 0.1)
+                    nudgeSwipe(found, direction, edge == "leading", deviceInfo.widthGrid, deviceInfo.heightGrid, container!!) else null
                 if (clipped && visibility > 0.1 && nudge == null) {
-                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's $edge edge, but already centred: no nudge")
+                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's $edge edge, but near its centre or as long as it: no nudge")
                     clipped = false
                 }
                 if (nudge != null) {
@@ -1024,7 +1058,7 @@ class Orchestra(
                     // Sub-floor (null) falls through to the normal step, never a pass. Unreachable today: an offset under
                     // the 5% floor is inside isElementNearScreenCenter's 20% margin, which returns above. This line must
                     // never widen what passes (smithr review: a pass here would skip the visibility requirement).
-                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
+                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid, container)
                 } else if (visibility >= command.visibilityPercentageNormalized) {
                     return true
                 }

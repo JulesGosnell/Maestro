@@ -61,6 +61,12 @@ object ScrollEnd {
         return touchesLeadingEdge(targetBounds, viewport, swipe)
     }
 
+    /** norn#526 F2: the bounds of [target]'s nearest scrollable ancestor in [root], or null (iOS exposes none). */
+    fun containerOf(root: TreeNode, target: TreeNode): Bounds? {
+        val path = pathTo(root, target) ?: return null
+        return path.dropLast(1).lastOrNull { it.attributes["scrollable"] == "true" }?.toUiElementOrNull()?.bounds
+    }
+
     /**
      * norn#526: as [touchesContainerLeadingEdge], for the OPPOSITE edge (the one content leaves by): a target
      * already scrolled partly past it reads whole on Android.
