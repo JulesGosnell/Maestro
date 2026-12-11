@@ -595,4 +595,25 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isTrue()
         assertThat(driver.pages).isEqualTo(2)
     }
+
+    @Test
+    fun `smithr - two identical rows are not evidence of a shared row - still an overshoot`() {
+        fun screen(vararg rows: Pair<String, Pair<Int, Int>>) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,0][1080,1920]", "scrollable" to "true"),
+                children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,${y.first}][1080,${y.second}]")) },
+            )),
+        )
+        // A: target partly above the screen, two identical "dup" rows. B: target gone, one "dup" row and a new row n.
+        // Matching B's dup to either of A's is a guess; taken as evidence it reads as "appended, sighting kept inside".
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            screen("target" to (-100 to 180), "dup" to (1500 to 1600), "dup" to (1700 to 1800)),
+            screen("dup" to (1600 to 1700), "n" to (1750 to 1850)),
+        ))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("Overshoot (norn#515)")
+        assertThat(e.message).contains("lost after swipe 1")
+    }
 }
