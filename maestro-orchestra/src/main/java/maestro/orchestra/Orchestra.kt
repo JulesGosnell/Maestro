@@ -1017,7 +1017,10 @@ class Orchestra(
                     centring = nudge
                 } else if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
-                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid) ?: return true
+                    // Sub-floor (null) falls through to the normal step, never a pass. Unreachable today: an offset under
+                    // the 5% floor is inside isElementNearScreenCenter's 20% margin, which returns above. This line must
+                    // never widen what passes (smithr review: a pass here would skip the visibility requirement).
+                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
                 } else if (visibility >= command.visibilityPercentageNormalized) {
                     return true
                 }
