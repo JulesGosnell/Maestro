@@ -79,9 +79,9 @@ class ProgressBoundedScrollTest {
         return runBlocking { orchestra.runFlow(listOf(MaestroCommand(command))) } to failure
     }
 
-    private fun search(id: String, centre: Boolean = false) = ScrollUntilVisibleCommand(
+    private fun search(id: String, centre: Boolean = false, direction: ScrollDirection = ScrollDirection.DOWN) = ScrollUntilVisibleCommand(
         selector = ElementSelector(idRegex = id),
-        direction = ScrollDirection.DOWN,
+        direction = direction,
         visibilityPercentage = 100,
         centerElement = centre,
         progressBounded = true,
@@ -158,7 +158,8 @@ class ProgressBoundedScrollTest {
         val (ok, e) = run(driver, search("target"))
         assertThat(e).isNull()
         assertThat(ok).isTrue()
-        assertThat(driver.swipes).isEqualTo(1)
+        // norn#526: the target ends flush with the sheet's bottom, so it may be clipped: one nudge, nothing moves, whole
+        assertThat(driver.swipes).isEqualTo(2)
     }
 
     @org.junit.jupiter.api.Disabled("norn#508: RED-PENDING. Android covers are off (the page behind a sheet was learned as fixed); a bottom nav drawn AFTER the list is a real cover, and needs the draw-order rule")
@@ -398,6 +399,52 @@ class ProgressBoundedScrollTest {
         assertThat(e).isInstanceOf(MaestroException.ElementNotFound::class.java)
         assertThat(e!!.message).contains("Overshoot (norn#515)")
         assertThat(e.message).contains("seen at Bounds(x=48, y=1500, width=984, height=200), lost after swipe 1 UP")
+        assertThat(driver.swipes).isEqualTo(1)
+    }
+
+    /**
+     * norn#526: Android clips node bounds to the scroll container. A pane [0,446][1080,1596] holds a card 381 high
+     * whose top is at [cardTop]; the card is reported clipped to the pane. A swipe moves the content by the finger's travel.
+     */
+    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE) : Driver by mock {
+        var swipes = 0
+        override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
+        override fun capabilities() = emptyList<maestro.Capability>()
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        private fun move(dy: Int) { swipes++; cardTop = minOf(stopAt, cardTop + dy) }
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
+            move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
+        override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
+        val wholeOnScreen get() = cardTop >= 446 && cardTop + 381 <= 1596
+        override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,446][1080,1596]", "scrollable" to "true"),
+                children = listOf(
+                    TreeNode(attributes = mutableMapOf("resource-id" to "header", "bounds" to "[0,${maxOf(446, cardTop + 400)}][1080,${minOf(1596, cardTop + 500)}]")),
+                    TreeNode(attributes = mutableMapOf("resource-id" to "card", "bounds" to "[48,${maxOf(446, cardTop)}][1032,${minOf(1596, cardTop + 381)}]")),
+                ),
+            )),
+        )
+    }
+
+    @Test
+    fun `norn#526 - Android - a card clipped to the pane's leading edge is nudged in before it counts as visible`() {
+        // artha 48761752505: card [48,446][1032,528] in pane [0,446][1080,1596]; the UP search passed on an 82 px tail
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 528 - 381)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.swipes).isEqualTo(1)
+        assertThat(driver.wholeOnScreen).isTrue()
+    }
+
+    @Test
+    fun `norn#526 - Android - a card flush with the pane edge at the list end is whole, and passes after one nudge`() {
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 446, stopAt = 446)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
     }
 }

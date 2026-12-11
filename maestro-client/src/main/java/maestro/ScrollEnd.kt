@@ -48,6 +48,19 @@ object ScrollEnd {
         return descendants.none { touchesLeadingEdge(it, viewport, swipe) }
     }
 
+    /**
+     * norn#526: Android reports node bounds CLIPPED to the scroll container, so a target flush with the
+     * edge new content comes from may be a partly visible tail that reads as 100%. True when [target]'s
+     * nearest scrollable ancestor in [root] has it touching that edge.
+     */
+    fun touchesContainerLeadingEdge(root: TreeNode, target: TreeNode, swipe: SwipeDirection): Boolean {
+        val path = pathTo(root, target) ?: return false
+        val viewportNode = path.dropLast(1).lastOrNull { it.attributes["scrollable"] == "true" } ?: return false
+        val viewport = viewportNode.toUiElementOrNull()?.bounds ?: return false
+        val targetBounds = target.toUiElementOrNull()?.bounds ?: return false
+        return touchesLeadingEdge(targetBounds, viewport, swipe)
+    }
+
     /** The edge new content would come from: a swipe UP scrolls DOWN, revealing the bottom. */
     private fun touchesLeadingEdge(b: Bounds, vp: Bounds, swipe: SwipeDirection): Boolean = when (swipe) {
         SwipeDirection.UP -> b.y + b.height >= vp.y + vp.height

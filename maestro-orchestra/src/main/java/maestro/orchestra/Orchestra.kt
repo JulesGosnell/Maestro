@@ -983,10 +983,17 @@ class Orchestra(
             }
             // norn#515: the travel that brings a visible, off-centre target to the screen centre (null: a normal step)
             var centring: Pair<Point, Point>? = null
+            // norn#526: Android bounds are clipped to the scroll container; flush with its leading edge may be a tail
+            var clipped = false
             if (found != null) {
                 val visibility = visibilityOf(found)
                 seenAt = if (visibility > 0.1) found.bounds else null
-                if (command.centerElement && visibility > 0.1) {
+                clipped = deviceInfo.platform == Platform.ANDROID &&
+                    ScrollEnd.touchesContainerLeadingEdge(maestro.viewHierarchy().root, found.treeNode, direction)
+                if (clipped && visibility > 0.1) {
+                    progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's leading edge: possibly clipped, nudging towards the centre")
+                    centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
+                } else if (command.centerElement && visibility > 0.1) {
                     if (found.isElementNearScreenCenter(direction, deviceInfo.widthGrid, deviceInfo.heightGrid)) return true
                     centring = centringSwipe(found, direction, deviceInfo.widthGrid, deviceInfo.heightGrid)
                 } else if (visibility >= command.visibilityPercentageNormalized) {
@@ -1042,6 +1049,11 @@ class Orchestra(
                 ScrollEnd.isTargetFullyVisibleAtEnd(after, found.treeNode, direction)
             ) {
                 logger.info("Centring ended at the list end (norn#492/norn#493): target fully visible, nothing moved, bounds=${found.bounds}")
+                return true
+            }
+            // norn#526: nothing moved, so the container is at its end and the flush bounds are the real ones
+            if (found != null && clipped && visibilityOf(found) >= command.visibilityPercentageNormalized) {
+                logger.info("Nudge ended (norn#526): nothing moved, target flush with the container edge is whole, bounds=${found.bounds}")
                 return true
             }
             // norn#500: a found target already meeting the visibility threshold, on a screen a swipe can
