@@ -564,4 +564,25 @@ class ProgressBoundedScrollTest {
         assertThat(e!!.message).contains("Overshoot (norn#515)")
         assertThat(e.message).contains("lost after swipe 3")
     }
+
+    @Test
+    fun `smithr - rows appended but the shared rows moved the old sighting out of the container - still an overshoot`() {
+        fun screen(vararg rows: Pair<String, Pair<Int, Int>>) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,0][1080,1920]", "scrollable" to "true"),
+                children = rows.map { (id, y) -> TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[0,${y.first}][1080,${y.second}]")) },
+            )),
+        )
+        // A: the target is partly above the screen (not 100% visible), row s low down. B: s moved -1400, row n appended
+        // after it, target gone. Moved by -1400 the sighting [-100,180] lands far above the container: thrown past.
+        val driver = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            screen("target" to (-100 to 180), "s" to (1500 to 1700)),
+            screen("s" to (100 to 300), "n" to (400 to 600)),
+        ))
+        val (ok, e) = run(driver, search("target"))
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("Overshoot (norn#515)")
+        assertThat(e.message).contains("lost after swipe 1")
+    }
 }
