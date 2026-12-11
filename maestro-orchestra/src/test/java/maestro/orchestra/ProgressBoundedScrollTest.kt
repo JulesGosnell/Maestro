@@ -497,7 +497,7 @@ class ProgressBoundedScrollTest {
      * them. Any swipe while the footer shows pages in 11 more rows, each with a label child, and the footer moves
      * on past them. Bounds clipped to the pane, as Android reports them.
      */
-    private class Paginating(val mock: Driver) : Driver by mock {
+    private class Paginating(val mock: Driver, val recycler: Boolean = false) : Driver by mock {
         var swipes = 0
         var pages = 1
         var contentTop = 446
@@ -523,7 +523,8 @@ class ProgressBoundedScrollTest {
                 attributes = mutableMapOf("bounds" to "[0,446][1080,1596]", "scrollable" to "true"),
                 children = (0 until pages * 11).mapNotNull { i ->
                     val y = contentTop + i * 100
-                    clip("row-$i", y, 100, if (i >= 11) listOfNotNull(clip("label-$i", y, 40)) else emptyList())
+                    if (recycler) clip("row", y, 100, listOfNotNull(clip("", y, 40)?.also { it.attributes["text"] = "Notification $i" }))
+                    else clip("row-$i", y, 100, if (i >= 11) listOfNotNull(clip("label-$i", y, 40)) else emptyList())
                 } + listOfNotNull(clip("notification-list-end", footerTop, 50)),
             )),
         )
@@ -584,5 +585,14 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isFalse()
         assertThat(e!!.message).contains("Overshoot (norn#515)")
         assertThat(e.message).contains("lost after swipe 1")
+    }
+
+    @Test
+    fun `smithr - RecyclerView rows share one resource-id and differ only in a child's text - paging still passes`() {
+        val driver = Paginating(mockk(relaxed = true), recycler = true)
+        val (ok, e) = run(driver, search("notification-list-end"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.pages).isEqualTo(2)
     }
 }

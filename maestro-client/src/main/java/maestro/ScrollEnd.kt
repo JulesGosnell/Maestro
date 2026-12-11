@@ -160,14 +160,23 @@ object ScrollEnd {
         val cb = scrollContainer(before) ?: return false
         val ca = scrollContainer(after) ?: return false
         val vp = ca.toUiElementOrNull()?.bounds ?: return false
+        // A row is keyed by its id, class and the text of its whole SUBTREE: RecyclerView rows share one
+        // resource-id and keep their text in descendants (smithr). A key seen twice is ambiguous: not evidence.
         fun key(n: TreeNode): String? {
             val id = n.attributes["resource-id"]?.takeIf { it.isNotBlank() }
-            val text = n.attributes["text"]?.takeIf { it.isNotBlank() }
+            val text = n.aggregate().mapNotNull { d ->
+                (d.attributes["text"]?.takeIf { it.isNotBlank() } ?: d.attributes["accessibilityText"]?.takeIf { it.isNotBlank() })
+            }.joinToString("\u0001").takeIf { it.isNotEmpty() }
             if (id == null && text == null) return null
-            return "${id ?: ""}|${text ?: ""}|${n.attributes["class"] ?: ""}"
+            return "${id ?: ""}|${n.attributes["class"] ?: ""}|${text ?: ""}"
         }
-        val old = cb.children.mapNotNull { n -> key(n)?.let { it to n } }.toMap()
-        val now = ca.children.mapNotNull { n -> key(n)?.let { it to n } }
+        fun rows(c: TreeNode): List<Pair<String, TreeNode>> {
+            val keyed = c.children.mapNotNull { n -> key(n)?.let { it to n } }
+            val dup = keyed.groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys
+            return keyed.filter { it.first !in dup }
+        }
+        val old = rows(cb).toMap()
+        val now = rows(ca)
         val sharedIdx = now.indices.filter { now[it].first in old }
         if (sharedIdx.isEmpty()) return false
         val lastShared = sharedIdx.max()
