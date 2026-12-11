@@ -398,7 +398,8 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isFalse()
         assertThat(e).isInstanceOf(MaestroException.ElementNotFound::class.java)
         assertThat(e!!.message).contains("Overshoot (norn#515)")
-        assertThat(e.message).contains("seen at Bounds(x=48, y=1500, width=984, height=200), lost after swipe 1 UP")
+        // before: root, list, row, target; after: root, list, row (the target is gone)
+        assertThat(e.message).contains("seen at Bounds(x=48, y=1500, width=984, height=200), lost after swipe 1 UP (hierarchy nodes 4 → 3)")
         assertThat(driver.swipes).isEqualTo(1)
     }
 

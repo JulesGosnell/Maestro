@@ -973,6 +973,8 @@ class Orchestra(
         var seenAt: Bounds? = null
         // norn#526: the one reverse nudge for a target clipped at the trailing edge has been spent
         var trailingNudged = false
+        // norn#515: the hierarchy read before and after the last swipe that changed the screen
+        var lastSwipe: Pair<TreeNode, TreeNode>? = null
 
         while (true) {
             val found = try {
@@ -983,8 +985,10 @@ class Orchestra(
             val decision = found?.let { decide(it) }
             // norn#515: a target seen on screen and gone after the next swipe was thrown past: overshoot, not an end or a stall
             if (found == null && seenAt != null) {
-                val message = "Overshoot (norn#515): ${command.selector.description()} seen at $seenAt, lost after swipe $swipes $direction"
-                throw MaestroException.ElementNotFound(message = message, maestro.viewHierarchy().root, debugMessage = message)
+                // node counts of the reads either side of the losing swipe: a partial read shows as a drop (no re-read)
+                val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
+                val message = "Overshoot (norn#515): ${command.selector.description()} seen at $seenAt, lost after swipe $swipes $direction (hierarchy nodes $nBefore → $nAfter)"
+                throw MaestroException.ElementNotFound(message = message, lastSwipe!!.second, debugMessage = message)
             }
             // norn#515: the travel that brings a visible, off-centre target to the screen centre (null: a normal step)
             var centring: Pair<Point, Point>? = null
@@ -1047,6 +1051,7 @@ class Orchestra(
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
 
             if (ScrollEnd.signature(after) != beforeSig) {
+                lastSwipe = before to after
                 progressLog("Progress (norn#493) swipe $swipes $direction: [$bFirst … $bLast] -> [$aFirst … $aLast] ${bounds(after, preSwipe = true)}")
                 // iOS only (artha batch-1205a): Android reports bounds already clipped to the scroll container, so
                 // nothing outside it can overlap a row; and its read includes the page BEHIND a sheet, which stays put
