@@ -1,0 +1,835 @@
+{
+"attributes": {
+"bounds": "[0,0][0,0]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t0",
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,88]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,88]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,44]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[0,0][375,88]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,88]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,44][121,88]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[137,44][238,88]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t1",
+"bounds": "[137,55][238,76]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t1",
+"bounds": "[137,55][238,76]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[254,44][375,88]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notifications-screen",
+"bounds": "[0,88][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,88][375,145]"
+},
+"children": []
+},
+{
+"attributes": {
+"accessibilityText": "t2",
+"bounds": "[16,100][157,117]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t2",
+"bounds": "[16,100][157,117]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "button-mark-all-read",
+"accessibilityText": "t3",
+"bounds": "[157,101][259,130]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "button-notification-preferences",
+"accessibilityText": "t4",
+"bounds": "[263,101][359,130]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t4",
+"bounds": "[271,107][351,124]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t4",
+"bounds": "[271,107][351,124]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "freshness-fresh",
+"bounds": "[16,119][157,132]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[16,122][22,128]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "freshness-just-now",
+"accessibilityText": "t5",
+"bounds": "[26,119][121,132]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t5",
+"bounds": "[26,119][121,132]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-list",
+"bounds": "[0,145][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,145][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,-2578][375,778]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,-2578][375,778]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-shift_assigned-u0",
+"accessibilityText": "t6",
+"bounds": "[16,21][359,146]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-item-19",
+"bounds": "[35,38][343,59]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-item-19-type",
+"bounds": "[249,38][343,59]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-shift_assigned-u0-type",
+"accessibilityText": "t7",
+"bounds": "[257,42][335,55]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t7",
+"bounds": "[257,42][335,55]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-training_assigned-u1",
+"accessibilityText": "t8",
+"bounds": "[16,158][359,282]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-item-20",
+"bounds": "[35,174][343,195]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-item-20-type",
+"bounds": "[229,174][343,195]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-training_assigned-u1-type",
+"accessibilityText": "t9",
+"bounds": "[237,178][335,191]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t9",
+"bounds": "[237,178][335,191]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"accessibilityText": "t10",
+"bounds": "[35,203][343,243]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t10",
+"bounds": "[35,203][343,243]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-shift_assigned-u2",
+"accessibilityText": "t11",
+"bounds": "[16,294][359,418]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-item-21",
+"bounds": "[35,310][343,331]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-item-21-type",
+"bounds": "[249,310][343,331]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-shift_assigned-u2-type",
+"accessibilityText": "t7",
+"bounds": "[257,314][335,327]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t7",
+"bounds": "[257,314][335,327]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"accessibilityText": "t12",
+"bounds": "[35,387][343,402]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t12",
+"bounds": "[35,387][343,402]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-policy_assigned-u3",
+"accessibilityText": "t13",
+"bounds": "[16,430][359,554]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-item-22",
+"bounds": "[35,446][343,467]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-item-22-type",
+"bounds": "[240,446][343,467]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-policy_assigned-u3-type",
+"accessibilityText": "t14",
+"bounds": "[248,450][335,463]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t14",
+"bounds": "[248,450][335,463]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"accessibilityText": "t15",
+"bounds": "[35,475][343,515]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t15",
+"bounds": "[35,475][343,515]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-policy_assigned-u4",
+"accessibilityText": "t13",
+"bounds": "[16,566][359,690]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "notification-item-23",
+"bounds": "[35,582][343,603]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-item-23-type",
+"bounds": "[240,582][343,603]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "notification-policy_assigned-u4-type",
+"accessibilityText": "t14",
+"bounds": "[248,586][335,599]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t14",
+"bounds": "[248,586][335,599]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "notification-list-loading-more",
+"bounds": "[16,702][359,762]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[177,722][197,742]"
+},
+"children": [
+{
+"attributes": {
+"text": "t16",
+"accessibilityText": "t17",
+"bounds": "[177,722][197,742]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"text": "t18",
+"accessibilityText": "t19",
+"bounds": "[342,145][372,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[369,616][372,715]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"text": "t20",
+"accessibilityText": "t21",
+"bounds": "[0,685][375,715]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[3,712][369,715]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"text": "t18",
+"accessibilityText": "t19",
+"bounds": "[342,145][372,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[369,616][372,715]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"text": "t20",
+"accessibilityText": "t21",
+"bounds": "[0,685][375,715]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[3,712][369,715]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,718]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,718][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,719][375,812]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "tab-schedule",
+"accessibilityText": "t22",
+"bounds": "[0,727][93,778]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t23",
+"bounds": "[19,760][73,774]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t23",
+"bounds": "[19,760][73,774]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "tab-documents",
+"accessibilityText": "t24",
+"bounds": "[93,727][187,778]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "tab-notifications",
+"accessibilityText": "t25",
+"bounds": "[187,727][281,778]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "tab-profile",
+"accessibilityText": "t26",
+"bounds": "[281,727][375,778]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,812]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,0][0,0]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,44]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[0,0][375,44]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,44]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][375,44]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t27",
+"bounds": "[28,14][64,32]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t28",
+"accessibilityText": "t29",
+"bounds": "[294,17][311,28]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "3 of 3 Wi-Fi bars",
+"text": "t30",
+"bounds": "[316,17][331,28]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t31",
+"accessibilityText": "t32",
+"bounds": "[336,17][360,28]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}

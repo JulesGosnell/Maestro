@@ -1,0 +1,858 @@
+{
+"attributes": {
+"bounds": "[0,0][0,0]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][0,0]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "care.artha.family:id/action_bar_root",
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "android:id/content",
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,264]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,264]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,264]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,0][1080,264]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,72][113,264]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "family-back-button",
+"accessibilityText": "t0",
+"bounds": "[0,134][113,202]"
+},
+"children": [
+{
+"attributes": {
+"text": "t0",
+"bounds": "[0,134][113,202]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[125,72][382,264]"
+},
+"children": [
+{
+"attributes": {
+"text": "t1",
+"bounds": "[125,134][382,202]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"bounds": "[382,72][1080,264]"
+},
+"children": []
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,264][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,336][1080,474]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-tab-schedule",
+"accessibilityText": "t2",
+"bounds": "[24,336][282,471]"
+},
+"children": [
+{
+"attributes": {
+"text": "t2",
+"bounds": "[66,372][240,429]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "family-tab-notes",
+"accessibilityText": "t3",
+"bounds": "[282,336][540,471]"
+},
+"children": [
+{
+"attributes": {
+"text": "t3",
+"bounds": "[355,372][467,429]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "family-tab-careplans",
+"accessibilityText": "t4",
+"bounds": "[540,336][798,471]"
+},
+"children": [
+{
+"attributes": {
+"text": "t4",
+"bounds": "[567,372][770,429]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "family-tab-mar",
+"accessibilityText": "t5",
+"bounds": "[798,336][1056,471]"
+},
+"children": [
+{
+"attributes": {
+"text": "t5",
+"bounds": "[881,372][973,429]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "family-source-live",
+"bounds": "[0,474][1080,542]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "freshness-fresh",
+"bounds": "[48,480][1032,524]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[48,493][66,511]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "freshness-just-now",
+"text": "t6",
+"bounds": "[78,480][345,524]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-allergy-banner",
+"bounds": "[0,542][1080,699]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-allergy-label",
+"text": "t7",
+"bounds": "[48,566][1032,610]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-allergy-text-0",
+"text": "t8",
+"bounds": "[48,619][1032,672]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[0,699][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "family-mar-view",
+"bounds": "[0,699][1080,1596]",
+"scrollable": "true"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,699][1080,1596]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "family-mar-medication-1",
+"bounds": "[48,699][1032,1346]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-medication-1-strength",
+"text": "t9",
+"bounds": "[93,700][987,753]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[93,777][270,844]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t10",
+"bounds": "[117,786][246,835]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[288,777][427,844]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t11",
+"bounds": "[312,786][403,835]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[445,777][689,844]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t12",
+"bounds": "[469,786][665,835]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-medication-1-dose",
+"text": "t13",
+"bounds": "[93,862][987,915]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[93,945][987,1301]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t14",
+"bounds": "[93,978][987,1022]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-date-2026-12-11",
+"text": "t15",
+"bounds": "[93,1046][987,1095]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-0",
+"bounds": "[93,1107][987,1186]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-date-2026-12-11-first-status-given",
+"bounds": "[93,1107][987,1186]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-0-time",
+"text": "t16",
+"bounds": "[93,1120][207,1173]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-0-status-given",
+"bounds": "[225,1116][364,1177]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-0-label-given",
+"text": "t17",
+"bounds": "[249,1122][340,1171]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-0-administered-at",
+"text": "t18",
+"bounds": "[382,1122][512,1171]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t19",
+"bounds": "[530,1122][987,1171]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-1",
+"bounds": "[93,1192][987,1271]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-1-time",
+"text": "t16",
+"bounds": "[93,1205][207,1258]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-1-status-given",
+"bounds": "[225,1201][364,1262]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-1-label-given",
+"text": "t17",
+"bounds": "[249,1207][340,1256]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-entry-1-0-1-administered-at",
+"text": "t20",
+"bounds": "[382,1207][512,1256]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t19",
+"bounds": "[530,1207][987,1256]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-medication-2",
+"bounds": "[48,1382][1032,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-medication-2-name",
+"text": "t21",
+"bounds": "[93,1427][302,1492]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[326,1432][434,1488]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t16",
+"bounds": "[347,1438][413,1482]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "family-mar-medication-2-strength",
+"text": "t22",
+"bounds": "[93,1498][987,1551]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[93,1575][270,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t10",
+"bounds": "[117,1584][246,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[288,1575][427,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t11",
+"bounds": "[312,1584][403,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"bounds": "[445,1575][689,1596]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t12",
+"bounds": "[469,1584][665,1596]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,1596][1080,1920]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[0,1599][1080,1920]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "tab-family",
+"accessibilityText": "t23",
+"bounds": "[0,1623][540,1776]"
+},
+"children": [
+{
+"attributes": {
+"text": "t24",
+"bounds": "[226,1638][316,1722]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t25",
+"bounds": "[188,1722][352,1771]"
+},
+"children": []
+}
+]
+},
+{
+"attributes": {
+"resource-id": "tab-profile",
+"accessibilityText": "t26",
+"bounds": "[540,1623][1080,1776]"
+},
+"children": [
+{
+"attributes": {
+"text": "t27",
+"bounds": "[766,1638][856,1722]"
+},
+"children": []
+},
+{
+"attributes": {
+"text": "t28",
+"bounds": "[757,1722][863,1771]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"bounds": "[0,0][1080,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/scrim_in_front",
+"bounds": "[0,0][1080,72]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/scrim_behind",
+"bounds": "[0,0][1080,72]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/status_bar_container",
+"bounds": "[0,0][1080,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/status_bar",
+"bounds": "[0,0][1080,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/status_bar_contents",
+"bounds": "[0,0][1080,72]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[18,0][540,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/status_bar_left_side",
+"bounds": "[18,0][540,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/clock",
+"text": "t29",
+"accessibilityText": "t30",
+"bounds": "[18,0][122,72]"
+},
+"children": []
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/notification_icon_area",
+"bounds": "[122,0][540,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/notification_icon_area_inner",
+"bounds": "[122,0][540,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/notificationIcons",
+"bounds": "[122,0][540,72]"
+},
+"children": [
+{
+"attributes": {
+"accessibilityText": "t31",
+"bounds": "[122,0][188,72]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/system_icon_area",
+"bounds": "[540,0][1062,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/system_icons",
+"bounds": "[540,0][1062,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/statusIcons",
+"bounds": "[540,0][1036,72]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/wifi_combo",
+"accessibilityText": "t32",
+"bounds": "[916,3][973,69]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/wifi_group",
+"bounds": "[924,3][973,69]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/wifi_combo",
+"bounds": "[924,13][973,58]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/wifi_signal",
+"bounds": "[924,13][973,58]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/mobile_combo",
+"accessibilityText": "t33",
+"bounds": "[973,3][1018,69]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/mobile_group",
+"bounds": "[973,3][1018,69]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[973,13][1018,58]"
+},
+"children": [
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/mobile_signal",
+"bounds": "[973,13][1018,58]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+},
+{
+"attributes": {
+"resource-id": "com.android.systemui:id/battery",
+"accessibilityText": "t34",
+"bounds": "[1036,0][1062,72]"
+},
+"children": [
+{
+"attributes": {
+"bounds": "[1036,16][1062,55]"
+},
+"children": []
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}
+]
+}

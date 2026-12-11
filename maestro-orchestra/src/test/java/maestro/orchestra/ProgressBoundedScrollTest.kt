@@ -412,12 +412,12 @@ class ProgressBoundedScrollTest {
      * norn#526: Android clips node bounds to the scroll container. A pane [0,446][1080,1596] holds a card 381 high
      * whose top is at [cardTop]; the card is reported clipped to the pane. A swipe moves the content by the finger's travel.
      */
-    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE, val paneTop: Int = 446, val paneBottom: Int = 1596, val minTop: Int = Int.MIN_VALUE) : Driver by mock {
+    private class ClippedPane(val mock: Driver, var cardTop: Int, val stopAt: Int = Int.MAX_VALUE, val paneTop: Int = 446, val paneBottom: Int = 1596, val minTop: Int = Int.MIN_VALUE, val factor: Int = 1) : Driver by mock {
         var swipes = 0
         override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
         override fun capabilities() = emptyList<maestro.Capability>()
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
-        private fun move(dy: Int) { swipes++; cardTop = (cardTop + dy).coerceIn(minTop, stopAt) }
+        private fun move(dy: Int) { swipes++; cardTop = (cardTop + dy * factor).coerceIn(minTop, stopAt) }
         override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
             move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
         override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
@@ -629,5 +629,14 @@ class ProgressBoundedScrollTest {
         val (start, end) = orchestra().nudgeSwipe(element(699, 1300), SwipeDirection.UP, leading = false, 1080, 1920, container)!!
         assertThat(start).isEqualTo(Point(540, 1147))
         assertThat(end.y - start.y).isEqualTo(1147 - 999) // DOWN: content back towards the pane's top edge
+    }
+
+    @Test
+    fun `norn#526 (B) - a nudge that makes the target worse stops nudging, and the failure says so`() {
+        // the content moves AGAINST the finger: the forward nudge throws the 82 px tail out of the pane
+        val driver = ClippedPane(mockk(relaxed = true), cardTop = 528 - 381, minTop = -400, factor = -1)
+        val (ok, e) = run(driver, search("card", direction = ScrollDirection.UP), nudge = true)
+        assertThat(ok).isFalse()
+        assertThat(e!!.message).contains("the edge nudge made id: card worse (Bounds(x=48, y=446, width=984, height=82) -> gone), nudging stopped (norn#526)")
     }
 }

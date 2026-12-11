@@ -1009,6 +1009,10 @@ class Orchestra(
         var lastSwipe: Pair<TreeNode, TreeNode>? = null
         // norn#515: the last sighting that was lost, appended to a later failure
         var lostNote = ""
+        // norn#526 (B): where the target was when the last edge nudge was sent; a nudge that made it worse ends nudging
+        var nudgedAt: Bounds? = null
+        var nudgeOff = false
+        var nudgeNote = ""
 
         while (true) {
             val found = try {
@@ -1017,6 +1021,18 @@ class Orchestra(
                 null
             }
             val decision = found?.let { decide(it) }
+            // norn#526 (B): after a nudge the target must be at least as visible along the scroll axis as before it
+            nudgedAt?.let { prev ->
+                val vertical = direction == SwipeDirection.UP || direction == SwipeDirection.DOWN
+                fun length(b: Bounds) = if (vertical) b.height else b.width
+                val now = found?.bounds
+                if (now == null || length(now) < length(prev)) {
+                    nudgeOff = true
+                    nudgeNote = "; the edge nudge made ${command.selector.description()} worse ($prev -> ${now ?: "gone"}), nudging stopped (norn#526)"
+                    progressLog("Progress (norn#526) swipe $swipes $direction: the edge nudge made the target worse ($prev -> ${now ?: "gone"}); no more nudges")
+                }
+                nudgedAt = null
+            }
             // norn#515 (artha 48819772447): a target seen and gone after the next swipe may have been thrown past, or
             // replaced (an infinite list swaps its footer for a spinner, then pages in more). Neither is decided here:
             // the search goes on, bounded by progress, and a later failure carries the sighting as evidence.
@@ -1033,7 +1049,7 @@ class Orchestra(
             if (found != null) {
                 val visibility = visibilityOf(found)
                 seenAt = if (visibility > 0.1) found.bounds else null
-                val nudging = edgeNudge && deviceInfo.platform == Platform.ANDROID
+                val nudging = edgeNudge && !nudgeOff && deviceInfo.platform == Platform.ANDROID
                 val root = if (nudging || command.centerElement) maestro.viewHierarchy().root else null
                 val container = root?.let { ScrollEnd.containerOf(it, found.treeNode) }
                 val edge = if (!nudging || root == null) null else when {
@@ -1051,6 +1067,7 @@ class Orchestra(
                 }
                 if (nudge != null) {
                     if (edge == "trailing") trailingNudged = true
+                    nudgedAt = found.bounds
                     progressLog("Progress (norn#526) target ${found.bounds} flush with the scroll container's $edge edge: possibly clipped, nudging towards the centre")
                     centring = nudge
                 } else if (command.centerElement && visibility > 0.1) {
@@ -1134,7 +1151,7 @@ class Orchestra(
             }
             val target = command.selector.description()
             val seen = if (found != null) " (found but ${"%.0f".format(visibilityOf(found) * 100)}% visible, below the threshold)" else ""
-            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen$lostNote"
+            val evidence = "after $swipes swipe(s) $direction; visible [$aFirst … $aLast]$seen$lostNote$nudgeNote"
             val message = when (ScrollEnd.containerAtEnd(after, direction)) {
                 true -> "Reached the end of the scroll container; $target not present ($evidence) (norn#493)"
                 false -> "Swipe moved nothing but the container is not at its end: stalled gesture or driver; $target not found ($evidence) (norn#493)"
