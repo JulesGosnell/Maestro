@@ -490,4 +490,50 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(1)
     }
+
+    /**
+     * artha 48810766498: an infinite list. Rows 100 high in a pane [0,446][1080,1596] and a 50-high footer after
+     * them. Any swipe while the footer shows pages in 11 more rows, each with a label child, and the footer moves
+     * on past them. Bounds clipped to the pane, as Android reports them.
+     */
+    private class Paginating(val mock: Driver) : Driver by mock {
+        var swipes = 0
+        var pages = 1
+        var contentTop = 446
+        override fun deviceInfo() = DeviceInfo(Platform.ANDROID, 1080, 1920, 1080, 1920)
+        override fun capabilities() = emptyList<maestro.Capability>()
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? = null
+        private val footerTop get() = contentTop + pages * 1100
+        private fun move(dy: Int) {
+            swipes++
+            val footerShowing = footerTop < 1596 && footerTop + 50 > 446
+            contentTop += dy
+            if (footerShowing && pages < 3) pages++
+        }
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) =
+            move(if (direction == SwipeDirection.UP) (1920 * 0.1).toInt() - elementPoint.y else (1920 * 0.9).toInt() - elementPoint.y)
+        override fun swipeWithFixedMoves(start: Point, end: Point, durationMs: Long) = move(end.y - start.y)
+        private fun clip(id: String, y: Int, h: Int, children: List<TreeNode> = emptyList()) =
+            if (y + h <= 446 || y >= 1596) null
+            else TreeNode(attributes = mutableMapOf("resource-id" to id, "bounds" to "[48,${maxOf(446, y)}][1032,${minOf(1596, y + h)}]"), children = children)
+        override fun contentDescriptor(excludeKeyboardElements: Boolean) = TreeNode(
+            attributes = mutableMapOf("bounds" to "[0,0][1080,1920]"),
+            children = listOf(TreeNode(
+                attributes = mutableMapOf("bounds" to "[0,446][1080,1596]", "scrollable" to "true"),
+                children = (0 until pages * 11).mapNotNull { i ->
+                    val y = contentTop + i * 100
+                    clip("row-$i", y, 100, if (i >= 11) listOfNotNull(clip("label-$i", y, 40)) else emptyList())
+                } + listOfNotNull(clip("notification-list-end", footerTop, 50)),
+            )),
+        )
+    }
+
+    @Test
+    fun `artha 48810766498 - a flush footer that pages in more content when nudged is found again, not an overshoot`() {
+        val driver = Paginating(mockk(relaxed = true))
+        val (ok, e) = run(driver, search("notification-list-end"))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.pages).isEqualTo(2) // the nudge paged in page 2; its footer is found whole
+    }
 }

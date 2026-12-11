@@ -987,6 +987,15 @@ class Orchestra(
             if (found == null && seenAt != null) {
                 // node counts of the reads either side of the losing swipe: a partial read shows as a drop (no re-read)
                 val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
+                // artha 48810766498: an infinite list paged in more content and moved a flush footer on. The hierarchy
+                // GREW, so the target was replaced, not thrown past: forget the sighting and search on as normal.
+                if (nAfter > nBefore) {
+                    progressLog("Progress (norn#515) swipe $swipes $direction: target seen at $seenAt gone but the content grew (hierarchy nodes $nBefore → $nAfter): more content loaded, searching on")
+                    seenAt = null
+                }
+            }
+            if (found == null && seenAt != null) {
+                val (nBefore, nAfter) = lastSwipe!!.let { (b, a) -> b.aggregate().size to a.aggregate().size }
                 val message = "Overshoot (norn#515): ${command.selector.description()} seen at $seenAt, lost after swipe $swipes $direction (hierarchy nodes $nBefore → $nAfter)"
                 throw MaestroException.ElementNotFound(message = message, lastSwipe!!.second, debugMessage = message)
             }
