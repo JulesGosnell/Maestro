@@ -151,6 +151,62 @@ class SmithrNetworkCutTest {
         assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
     }
 
+    // ── The wait for a slow, successful answer (artha run 51974311349) ──────
+
+    @Test
+    fun `the default wait is 10 minutes`() {
+        assertThat(SmithrNetworkCut.timeout).isEqualTo(java.time.Duration.ofMinutes(10))
+    }
+
+    /** 1 s stands for 1 min of the real clock: [answerAfterMs] of 4000 is the 4 min answer that was lost. */
+    private fun withSlowSmithr(answerAfterMs: Long, status: String, waitSeconds: Long, block: () -> Unit) {
+        val saved = SmithrNetworkCut.timeout
+        val slow = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        slow.createContext("/") { ex ->
+            ex.requestBody.readBytes()
+            Thread.sleep(answerAfterMs)
+            val bytes = """{"verify":{"status":"$status"}}""".toByteArray()
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        slow.start()
+        envMap["SMITHR_GRANTER_URL"] = "http://127.0.0.1:${slow.address.port}"
+        SmithrNetworkCut.timeout = java.time.Duration.ofSeconds(waitSeconds)
+        try { block() } finally {
+            SmithrNetworkCut.timeout = saved
+            envMap["SMITHR_GRANTER_URL"] = "http://127.0.0.1:${server.address.port}/"
+            slow.stop(0)
+        }
+    }
+
+    @Test
+    fun `an answer after 4 scaled minutes succeeds in both directions`() {
+        withSlowSmithr(4000, "VERIFIED", waitSeconds = 10) {
+            SmithrNetworkCut.set(true)
+            assertThat(SmithrNetworkCut.offline).isTrue()
+            SmithrNetworkCut.set(false)
+            assertThat(SmithrNetworkCut.offline).isFalse()
+        }
+    }
+
+    @Test
+    fun `the old wait of 2 scaled minutes loses that same answer`() {
+        withSlowSmithr(4000, "VERIFIED", waitSeconds = 2) {
+            val e = assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+            assertThat(e.message).contains("timed out")
+        }
+    }
+
+    @Test
+    fun `a refusal fails at once, not after the wait`() {
+        replyStatus = 502
+        replyBody = """{"verify":{"status":"FAILED"}}"""
+        val started = System.nanoTime()
+        assertThrows<SmithrNetworkCutException> { SmithrNetworkCut.set(true) }
+        assertThat((System.nanoTime() - started) / 1_000_000_000).isLessThan(30)
+        assertThat(requests).hasSize(1)
+    }
+
     // ── Wiring through maestro.Maestro, both platforms' entry point ──────────
 
     private val driverCalls = mutableListOf<String>()

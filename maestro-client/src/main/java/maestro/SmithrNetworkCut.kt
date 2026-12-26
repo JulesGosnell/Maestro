@@ -37,7 +37,13 @@ object SmithrNetworkCut {
 
     // Seams for the test harness only.
     var env: (String) -> String? = System::getenv
-    var timeout: Duration = Duration.ofSeconds(120)
+    /**
+     * How long to wait for smithr's answer, both directions, every platform. smithr answers only once the
+     * cut is verified from the device; a CPU-starved Mac took 4 min (artha run 51974311349), so 2 min
+     * failed a cut that then succeeded. 10 min = smithr's own phone-link bound. A refusal is an answer
+     * and still fails at once; a granter that cannot be reached fails on the 10 s connect timeout.
+     */
+    var timeout: Duration = Duration.ofMinutes(10)
 
     @Synchronized
     fun set(airplaneOn: Boolean) {
