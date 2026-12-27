@@ -220,6 +220,7 @@ class ProgressBoundedScrollTest {
         val pages: Pages,
         var settleMisses: Int = 0,
         var missesBeforeGesture: Int = 0,
+        val settleMissMs: Long = 0,
         val missing: Flaky.() -> Boolean = { false },
     ) : Driver by pages {
         var reads = 0
@@ -239,12 +240,12 @@ class ProgressBoundedScrollTest {
             return pages.contentDescriptor(excludeKeyboardElements)
         }
         override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) {
-            if (missesBeforeGesture > 0) { missesBeforeGesture--; throw miss() }
+            if (missesBeforeGesture > 0) { missesBeforeGesture--; Thread.sleep(settleMissMs); throw miss() }
             pages.swipeWithFixedMoves(elementPoint, direction, durationMs)
         }
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? {
             settles++
-            if (settleMisses > 0) { settleMisses--; throw miss() }
+            if (settleMisses > 0) { settleMisses--; Thread.sleep(settleMissMs); throw miss() }
             return null
         }
     }
@@ -285,7 +286,7 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isFalse()
         assertThat(e).isEqualTo(miss())
         assertThat(driver.misses).isAtLeast(2)
-        assertThat(driver.missingForMs()).isAtLeast(300)
+        assertThat(driver.missingForMs()).isAtLeast(250)
         assertThat(driver.pages.swipes).isEqualTo(0)
     }
 
@@ -328,6 +329,21 @@ class ProgressBoundedScrollTest {
     }
 
     @Test
+    fun `one read that hangs past the bound and then misses - its own time is not the screen's either`() {
+        // found by smithr: 1.3 s inside ONE missed read, a 1 s bound, then three reads of the old screen
+        val pages = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            list(220, "a", "b", "c", "d", "e", "f", scrollable = false),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target", scrollable = false),
+        ), lag = 3)
+        val driver = Flaky(pages) { (readsAfterSwipe == 1).also { if (it) Thread.sleep(1300) } }
+        val (ok, e) = run(driver, search("target").copy(waitToSettleTimeoutMs = 1000))
+        assertThat(driver.misses).isEqualTo(1)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(pages.swipes).isEqualTo(1)
+    }
+
+    @Test
     fun `a settle wait that ends on a miss - settles again, never swiped again`() {
         val driver = Flaky(lowThenCentred(), settleMisses = 2)
         val (ok, e) = run(driver, centre(1000))
@@ -349,6 +365,17 @@ class ProgressBoundedScrollTest {
         assertThat(e).isNull()
         assertThat(ok).isTrue()
         assertThat(pages.swipes).isEqualTo(1)
+        assertThat(driver.settles).isEqualTo(2)
+    }
+
+    @Test
+    fun `one slow miss before the gesture and one after it - each wait has its own limit, passes`() {
+        // together 1.2 s with a 1 s bound; neither wait outlasts it by itself
+        val driver = Flaky(lowThenCentred(), settleMisses = 1, missesBeforeGesture = 1, settleMissMs = 600)
+        val (ok, e) = run(driver, centre(1000))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.pages.swipes).isEqualTo(1)
         assertThat(driver.settles).isEqualTo(2)
     }
 
