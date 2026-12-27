@@ -5,7 +5,7 @@ import org.slf4j.LoggerFactory
 
 /**
  * A read the driver could not answer ([XCUITestServerError.TransientIssue]) is a miss, not an answer: ask
- * again. For READS only: whatever is passed in may run more than once.
+ * again. For READS only: whatever is passed in may run more than once, so a gesture inside must guard itself.
  *
  * Misses may go on for [limitMs], counted from the first one; there is always at least one more read, also
  * with a limit of 0. Still missing after that: the miss itself is thrown, so a fault that lasts is never hidden
