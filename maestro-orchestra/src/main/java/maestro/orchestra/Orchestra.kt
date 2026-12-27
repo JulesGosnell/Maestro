@@ -841,6 +841,7 @@ class Orchestra(
      *  - no scrollable container (iOS) ⇒ "no movement": an end and a stall cannot be told apart.
      * A found target keeps the existing visibility and centring rules; at a list end, centring ends as
      * in norn#492 (fully visible and nothing moved).
+     * A read the driver could not answer is asked again ([ReadAgain]), whichever read it is; the swipe never is.
      */
     private val PROGRESS_CHANGE_BOUND_MS = 2000
 
@@ -848,10 +849,12 @@ class Orchestra(
         val direction = command.direction.toSwipeDirection()
         val deviceInfo = maestro.deviceInfo()
         var swipes = 0
+        val changeBoundMs = (command.waitToSettleTimeoutMs ?: PROGRESS_CHANGE_BOUND_MS).toLong()
+        val reads = ReadAgain(limitMs = changeBoundMs)
 
         while (true) {
             val found = try {
-                findElement(command.selector, command.optional, 500).element
+                reads.read("the lookup") { findElement(command.selector, command.optional, 500).element }
             } catch (ignored: MaestroException.ElementNotFound) {
                 null
             }
@@ -864,19 +867,33 @@ class Orchestra(
                 }
             }
 
-            val before = maestro.viewHierarchy().root
+            val before = reads.read("the read before the swipe") { maestro.viewHierarchy().root }
             val beforeSig = ScrollEnd.signature(before)
-            maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
+            // Only a read can miss, so a miss here is the settle wait's, AFTER the gesture: settle again,
+            // never swipe again.
+            var swiped = false
+            reads.read("the settle after the swipe") {
+                if (!swiped) {
+                    swiped = true
+                    maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
+                } else {
+                    maestro.waitForAppToSettle(waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
+                }
+            }
             swipes++
             // The read straight after the gesture can precede the movement (the settle check sees two
             // equal stale reads). Progress is a CONDITION: wait for the screen to change, bounded by the
-            // settle bound; an unchanged screen at that bound is "nothing moved" (norn#499).
-            val changeBoundMs = (command.waitToSettleTimeoutMs ?: PROGRESS_CHANGE_BOUND_MS).toLong()
-            val changeDeadline = System.currentTimeMillis() + changeBoundMs
-            var after = maestro.viewHierarchy().root
-            while (ScrollEnd.signature(after) == beforeSig && System.currentTimeMillis() < changeDeadline) {
+            // settle bound; an unchanged screen at that bound is "nothing moved" (norn#499). Time in which
+            // the driver gave no answer says nothing about the screen, so it is not counted.
+            val changeStart = System.currentTimeMillis()
+            val missedBefore = reads.missedMs
+            fun readAfter() = reads.read("the read after the swipe") { maestro.viewHierarchy().root }
+            var after = readAfter()
+            while (ScrollEnd.signature(after) == beforeSig &&
+                System.currentTimeMillis() - changeStart - (reads.missedMs - missedBefore) < changeBoundMs
+            ) {
                 Thread.sleep(100)
-                after = maestro.viewHierarchy().root
+                after = readAfter()
             }
             val (bFirst, bLast) = ScrollEnd.edgeLabels(before)
             val (aFirst, aLast) = ScrollEnd.edgeLabels(after)
