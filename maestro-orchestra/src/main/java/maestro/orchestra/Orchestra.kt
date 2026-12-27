@@ -60,6 +60,7 @@ import maestro.utils.Insights
 import maestro.utils.MaestroTimer
 import maestro.utils.NoopInsights
 import maestro.utils.StringUtils.toRegexSafe
+import maestro.utils.network.XCUITestServerError
 import okhttp3.OkHttpClient
 import okio.Buffer
 import okio.BufferedSink
@@ -871,10 +872,11 @@ class Orchestra(
             val beforeSig = ScrollEnd.signature(before)
             // The gesture itself never misses, only the settle waits on both sides of it do (iOS settles
             // before a swipe too; IOSSwipeMissTest). Missed before: nothing has moved, so the swipe is still
-            // to be made. Missed after: settle again, never swipe again.
+            // to be made. Missed after: settle again, never swipe again. Each wait has its own limit.
             var swiped = false
-            reads.read("a settle wait of the swipe") {
-                if (!swiped) {
+            var settleMissed = false
+            reads.read("the settle before the swipe") {
+                try {
                     maestro.swipeFromCenter(
                         direction,
                         durationMs = command.scrollDuration.toLong(),
@@ -882,7 +884,13 @@ class Orchestra(
                         fixedMoves = true,
                         onGestureMade = { swiped = true },
                     )
-                } else {
+                } catch (miss: XCUITestServerError.TransientIssue) {
+                    if (!swiped) throw miss
+                    settleMissed = true
+                }
+            }
+            if (settleMissed) {
+                reads.read("the settle after the swipe") {
                     maestro.waitForAppToSettle(waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
                 }
             }
