@@ -214,10 +214,12 @@ class ProgressBoundedScrollTest {
      * An iPhone list whose target is on screen but not centred, so the lookup is exactly ONE read (read 1),
      * read 2 is the one before the swipe and read 3 the first one after it. The swipe centres the target.
      * [missing] decides, per read, whether the driver answers; [settleMisses]: settle waits that end on a miss.
+     * [missesBeforeGesture]: swipes whose own settle wait, BEFORE the finger moves, ends on a miss (IOSDriver.swipe).
      */
     private inner class Flaky(
         val pages: Pages,
         var settleMisses: Int = 0,
+        var missesBeforeGesture: Int = 0,
         val missing: Flaky.() -> Boolean = { false },
     ) : Driver by pages {
         var reads = 0
@@ -235,6 +237,10 @@ class ProgressBoundedScrollTest {
                 throw miss()
             }
             return pages.contentDescriptor(excludeKeyboardElements)
+        }
+        override fun swipeWithFixedMoves(elementPoint: Point, direction: SwipeDirection, durationMs: Long) {
+            if (missesBeforeGesture > 0) { missesBeforeGesture--; throw miss() }
+            pages.swipeWithFixedMoves(elementPoint, direction, durationMs)
         }
         override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? {
             settles++
@@ -329,6 +335,30 @@ class ProgressBoundedScrollTest {
         assertThat(ok).isTrue()
         assertThat(driver.settles).isEqualTo(3)
         assertThat(driver.pages.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `a miss in the settle wait BEFORE the finger moves - the swipe is still made, exactly once`() {
+        // the target is absent before the swipe: a swipe that was lost would end as "No movement"
+        val pages = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            list(220, "a", "b", "c", "d", "e", "f", scrollable = false),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target", scrollable = false),
+        ))
+        val driver = Flaky(pages, settleMisses = 1, missesBeforeGesture = 2)
+        val (ok, e) = run(driver, search("target").copy(waitToSettleTimeoutMs = 1000))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(pages.swipes).isEqualTo(1)
+        assertThat(driver.settles).isEqualTo(2)
+    }
+
+    @Test
+    fun `misses before the finger moves that outlast the limit - fail with the same error, nothing swiped`() {
+        val driver = Flaky(lowThenCentred(), missesBeforeGesture = Int.MAX_VALUE)
+        val (ok, e) = run(driver, centre(300))
+        assertThat(ok).isFalse()
+        assertThat(e).isEqualTo(miss())
+        assertThat(driver.pages.swipes).isEqualTo(0)
     }
 
     @Test

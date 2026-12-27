@@ -841,7 +841,7 @@ class Orchestra(
      *  - no scrollable container (iOS) ⇒ "no movement": an end and a stall cannot be told apart.
      * A found target keeps the existing visibility and centring rules; at a list end, centring ends as
      * in norn#492 (fully visible and nothing moved).
-     * A read the driver could not answer is asked again ([ReadAgain]), whichever read it is; the swipe never is.
+     * A read the driver could not answer is asked again ([ReadAgain]), whichever read it is; a swipe that was made is never repeated.
      */
     private val PROGRESS_CHANGE_BOUND_MS = 2000
 
@@ -869,13 +869,19 @@ class Orchestra(
 
             val before = reads.read("the read before the swipe") { maestro.viewHierarchy().root }
             val beforeSig = ScrollEnd.signature(before)
-            // Only a read can miss, so a miss here is the settle wait's, AFTER the gesture: settle again,
-            // never swipe again.
+            // The gesture itself never misses, only the settle waits on both sides of it do (iOS settles
+            // before a swipe too; IOSSwipeMissTest). Missed before: nothing has moved, so the swipe is still
+            // to be made. Missed after: settle again, never swipe again.
             var swiped = false
-            reads.read("the settle after the swipe") {
+            reads.read("a settle wait of the swipe") {
                 if (!swiped) {
-                    swiped = true
-                    maestro.swipeFromCenter(direction, durationMs = command.scrollDuration.toLong(), waitToSettleTimeoutMs = command.waitToSettleTimeoutMs, fixedMoves = true)
+                    maestro.swipeFromCenter(
+                        direction,
+                        durationMs = command.scrollDuration.toLong(),
+                        waitToSettleTimeoutMs = command.waitToSettleTimeoutMs,
+                        fixedMoves = true,
+                        onGestureMade = { swiped = true },
+                    )
                 } else {
                     maestro.waitForAppToSettle(waitToSettleTimeoutMs = command.waitToSettleTimeoutMs)
                 }

@@ -165,13 +165,24 @@ class Maestro(
         waitForAppToSettle(waitToSettleTimeoutMs = waitToSettleTimeoutMs)
     }
 
-    fun swipeFromCenter(swipeDirection: SwipeDirection, durationMs: Long, waitToSettleTimeoutMs: Int?, fixedMoves: Boolean = false) {
+    /**
+     * [onGestureMade] runs when the gesture is over and only the settle wait is left. A read can miss on BOTH sides
+     * of it (iOS settles before a swipe too), so this is how a caller tells "not swiped yet" from "swiped".
+     */
+    fun swipeFromCenter(
+        swipeDirection: SwipeDirection,
+        durationMs: Long,
+        waitToSettleTimeoutMs: Int?,
+        fixedMoves: Boolean = false,
+        onGestureMade: () -> Unit = {},
+    ) {
         val deviceInfo = deviceInfo()
 
         LOGGER.info("Swiping ${swipeDirection.name} from center")
         val center = Point(x = deviceInfo.widthGrid / 2, y = deviceInfo.heightGrid / 2)
         if (fixedMoves) driver.swipeWithFixedMoves(center, swipeDirection, durationMs)
         else driver.swipe(center, swipeDirection, durationMs)
+        onGestureMade()
         waitForAppToSettle(waitToSettleTimeoutMs = waitToSettleTimeoutMs)
     }
 
