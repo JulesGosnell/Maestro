@@ -15,6 +15,7 @@ import maestro.ViewHierarchy
 import maestro.device.Platform
 import maestro.js.RhinoJsEngine
 import maestro.orchestra.yaml.YamlCommandReader
+import maestro.utils.network.XCUITestServerError
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.nio.file.Files
@@ -65,7 +66,7 @@ class ProgressBoundedScrollTest {
         ),
     )
 
-    private fun run(driver: Pages, command: Command): Pair<Boolean, Throwable?> {
+    private fun run(driver: Driver, command: Command): Pair<Boolean, Throwable?> {
         var failure: Throwable? = null
         val orchestra = Orchestra(
             Maestro(driver),
@@ -199,6 +200,161 @@ class ProgressBoundedScrollTest {
         val (ok, _) = run(driver, search("target"))
         assertThat(ok).isTrue()
         assertThat(driver.swipes).isEqualTo(0)
+    }
+
+    // ── A read the driver could not answer (artha main 52020880939) ─────────
+
+    /** The runner's 500, verbatim: the keyboard's process went away while its status bars were read. */
+    private fun miss() = XCUITestServerError.TransientIssue(
+        "viewHierarchy",
+        """{"code":"internal","errorMessage":"XCTest recorded an issue during /viewHierarchy: Failed to resolve query: (Underlying Error: Error kAXErrorInvalidUIElement getting snapshot)"}""",
+    )
+
+    /**
+     * An iPhone list whose target is on screen but not centred, so the lookup is exactly ONE read (read 1),
+     * read 2 is the one before the swipe and read 3 the first one after it. The swipe centres the target.
+     * [missing] decides, per read, whether the driver answers; [settleMisses]: settle waits that end on a miss.
+     */
+    private inner class Flaky(
+        val pages: Pages,
+        var settleMisses: Int = 0,
+        val missing: Flaky.() -> Boolean = { false },
+    ) : Driver by pages {
+        var reads = 0
+        var readsAfterSwipe = 0
+        var misses = 0
+        var settles = 0
+        private var firstMissAt = 0L
+        fun missingForMs() = if (firstMissAt == 0L) 0L else (System.nanoTime() - firstMissAt) / 1_000_000
+        override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode {
+            reads++
+            if (pages.swipes > 0) readsAfterSwipe++
+            if (missing()) {
+                if (firstMissAt == 0L) firstMissAt = System.nanoTime()
+                misses++
+                throw miss()
+            }
+            return pages.contentDescriptor(excludeKeyboardElements)
+        }
+        override fun waitForAppToSettle(initialHierarchy: ViewHierarchy?, appId: String?, timeoutMs: Int?): ViewHierarchy? {
+            settles++
+            if (settleMisses > 0) { settleMisses--; throw miss() }
+            return null
+        }
+    }
+
+    private fun lowThenCentred(lag: Int = 0) = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+        list(220, "a", "b", "c", "d", "target", scrollable = false),
+        list(-380, "a", "b", "c", "d", "target", "e", "f", scrollable = false),
+    ), lag = lag)
+
+    private fun centre(settleMs: Int?) = search("target", centre = true).copy(waitToSettleTimeoutMs = settleMs)
+
+    @Test
+    fun `one miss on the read before the first swipe - read again, passes (artha 52020880939)`() {
+        val driver = Flaky(lowThenCentred()) { reads == 2 }
+        val (ok, e) = run(driver, centre(1000))
+        assertThat(driver.misses).isEqualTo(1)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.pages.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `several misses in a row before the swipe - passes, also with no settle bound given`() {
+        for (settleMs in listOf(1000, null)) {
+            val driver = Flaky(lowThenCentred()) { reads in 2..5 }
+            val (ok, e) = run(driver, centre(settleMs))
+            assertThat(driver.misses).isEqualTo(4)
+            assertThat(e).isNull()
+            assertThat(ok).isTrue()
+            assertThat(driver.pages.swipes).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `reads that keep missing past the limit - fail with the same error, and nothing is swiped`() {
+        val driver = Flaky(lowThenCentred()) { reads >= 2 }
+        val (ok, e) = run(driver, centre(300))
+        assertThat(ok).isFalse()
+        assertThat(e).isEqualTo(miss())
+        assertThat(driver.misses).isAtLeast(2)
+        assertThat(driver.missingForMs()).isAtLeast(300)
+        assertThat(driver.pages.swipes).isEqualTo(0)
+    }
+
+    @Test
+    fun `a bound of 0 still gives one more read, and only one`() {
+        val once = Flaky(lowThenCentred()) { reads == 2 }
+        assertThat(run(once, centre(0)).first).isTrue()
+
+        val twice = Flaky(lowThenCentred()) { reads in 2..3 }
+        val (ok, e) = run(twice, centre(0))
+        assertThat(ok).isFalse()
+        assertThat(e).isEqualTo(miss())
+        assertThat(twice.misses).isEqualTo(2)
+    }
+
+    @Test
+    fun `misses after the swipe - read again, never swiped again`() {
+        val driver = Flaky(lowThenCentred()) { readsAfterSwipe in 1..3 }
+        val (ok, e) = run(driver, centre(1000))
+        assertThat(driver.misses).isEqualTo(3)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.pages.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `misses use up none of the time the movement has to show - not taken for a list that stopped`() {
+        // 700 ms of misses, then five reads of the old screen (about 500 ms), then the movement
+        // the target is absent before the swipe: "nothing moved" would be a failure here
+        val pages = Pages(mockk(relaxed = true), Platform.IOS, listOf(
+            list(220, "a", "b", "c", "d", "e", "f", scrollable = false),
+            list(-1100, "a", "b", "c", "d", "e", "f", "g", "h", "target", scrollable = false),
+        ), lag = 5)
+        val driver = Flaky(pages) { pages.swipes > 0 && missingForMs() < 700 }
+        val (ok, e) = run(driver, search("target").copy(waitToSettleTimeoutMs = 1000))
+        assertThat(driver.misses).isAtLeast(2)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(pages.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `a settle wait that ends on a miss - settles again, never swiped again`() {
+        val driver = Flaky(lowThenCentred(), settleMisses = 2)
+        val (ok, e) = run(driver, centre(1000))
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+        assertThat(driver.settles).isEqualTo(3)
+        assertThat(driver.pages.swipes).isEqualTo(1)
+    }
+
+    @Test
+    fun `a lookup that ends on a miss - looked up again, passes`() {
+        // the lookup polls for 500 ms by itself; the misses outlast it
+        val driver = Flaky(lowThenCentred()) { missingForMs() < 700 }
+        val (ok, e) = run(driver, centre(1500))
+        assertThat(driver.misses).isAtLeast(2)
+        assertThat(e).isNull()
+        assertThat(ok).isTrue()
+    }
+
+    @Test
+    fun `any other driver error is still fatal at once`() {
+        val pages = lowThenCentred()
+        var reads = 0
+        val driver = object : Driver by pages {
+            override fun contentDescriptor(excludeKeyboardElements: Boolean): TreeNode {
+                if (++reads == 2) throw XCUITestServerError.UnknownFailure("boom")
+                return pages.contentDescriptor(excludeKeyboardElements)
+            }
+        }
+        val (ok, e) = run(driver, centre(1000))
+        assertThat(ok).isFalse()
+        assertThat(e).isEqualTo(XCUITestServerError.UnknownFailure("boom"))
+        assertThat(pages.swipes).isEqualTo(0)
     }
 
     // ── YAML ────────────────────────────────────────────────────────────────
